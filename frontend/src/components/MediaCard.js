@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { fileUrl } from "@/api";
-import { Play, Heart, Eye } from "lucide-react";
+import { Play, Heart, Eye, BookOpen } from "lucide-react";
 
 export default function MediaCard({ m }) {
   return (
@@ -17,6 +17,11 @@ export default function MediaCard({ m }) {
             <div className="w-12 h-12 rounded-full bg-black/60 backdrop-blur flex items-center justify-center border border-white/30 group-hover:scale-110 transition-transform">
               <Play size={18} className="text-white ml-1" />
             </div>
+          </div>
+        )}
+        {m.media_type === "comic" && (
+          <div className="absolute top-2 left-2 bg-black/70 backdrop-blur text-[10px] mono px-2 py-1 flex items-center gap-1.5" data-testid={`media-comic-badge-${m.id}`}>
+            <BookOpen size={11} /> {m.page_count || (m.pages?.length || 0)} pages
           </div>
         )}
         <div className="caption">

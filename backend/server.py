@@ -121,9 +121,10 @@ class MediaCreate(BaseModel):
     title: str
     description: str = ""
     tags: List[str] = []
-    media_type: str  # "image" | "video"
+    media_type: str  # "image" | "video" | "comic"
     media_url: str
     thumbnail_url: str = ""
+    pages: List[str] = []  # comic pages in order; ignored for image/video
 
 
 class MediaUpdate(BaseModel):
@@ -261,6 +262,7 @@ async def _finalize_review(media_id: str):
 async def create_media(data: MediaCreate, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     media_id = str(uuid.uuid4())
     norm_tags = [t.strip().lower().replace(" ", "_") for t in data.tags if t.strip()]
+    pages = data.pages if data.media_type == "comic" else []
     doc = {
         "id": media_id,
         "owner_id": user["id"],
@@ -271,6 +273,8 @@ async def create_media(data: MediaCreate, background: BackgroundTasks, user: dic
         "media_type": data.media_type,
         "media_url": data.media_url,
         "thumbnail_url": data.thumbnail_url or data.media_url,
+        "pages": pages,
+        "page_count": len(pages),
         "status": "pending",
         "views": 0,
         "likes": 0,

@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import api, { fileUrl } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
 import VideoPlayer from "@/components/VideoPlayer";
+import ComicReader from "@/components/ComicReader";
 import FilterPanel, { DEFAULT_FILTERS, buildFilterString } from "@/components/FilterPanel";
 import TagChip from "@/components/TagChip";
 import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X } from "lucide-react";
@@ -103,6 +104,8 @@ export default function MediaDetail() {
           <div className="bg-black border border-white/10" data-testid="media-viewer">
             {m.media_type === "video" ? (
               <VideoPlayer src={m.media_url} filterString={filterStr} />
+            ) : m.media_type === "comic" && m.pages?.length ? (
+              <ComicReader pages={m.pages} filterString={filterStr} />
             ) : (
               <img src={fileUrl(m.media_url)} alt={m.title} style={{ filter: filterStr }} className="w-full block" data-testid="media-image" />
             )}
