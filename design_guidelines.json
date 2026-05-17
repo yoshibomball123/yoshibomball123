@@ -1,0 +1,113 @@
+{
+  "theme": "dark",
+  "archetype": "5 (Jewel & Luxury / Cinematic Media Gallery)",
+  "emotional_tone": "Moody, curated, focused, premium, and archival. The content is the hero. The UI is a brutalist, invisible framework.",
+  "colors": {
+    "background": "#050505",
+    "surface": "#121212",
+    "surfaceHover": "#1C1C1C",
+    "border": "#2A2A2A",
+    "primary": "#FFFFFF",
+    "primaryHover": "#E0E0E0",
+    "textMain": "#F5F5F5",
+    "textMuted": "#8A8A8A",
+    "accent": "#D4AF37",
+    "focusRing": "#FFFFFF",
+    "danger": "#FF3B30",
+    "success": "#34C759"
+  },
+  "typography": {
+    "headingFont": "Outfit, sans-serif",
+    "bodyFont": "Manrope, sans-serif",
+    "monoFont": "JetBrains Mono, monospace",
+    "rules": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter",
+      "h2": "text-2xl sm:text-3xl font-medium tracking-tight",
+      "body": "text-base font-normal leading-relaxed text-textMain",
+      "labels": "text-xs font-bold uppercase tracking-[0.2em] text-textMuted"
+    }
+  },
+  "layout": {
+    "grid": {
+      "marketing": "Bento Grid (Mode A) with wide gaps (gap-8) and aggressive asymmetry.",
+      "gallery": "Masonry Grid with balanced rhythm and consistent gutters for the image/video feeds.",
+      "dashboard": "Control Room Grid (Mode B) with dense, functional spacing for the Dev/Admin panel."
+    },
+    "spacing": "Generous container padding (p-6, p-12). Media should breathe. Inner content in cards should have p-6 minimum.",
+    "surfaces": "Layered dark surfaces instead of flat black. Use 1px subtle borders (border-white/10) to separate components without heavy drop shadows."
+  },
+  "components": {
+    "videoPlayer": {
+      "style": "Immersive fullscreen-capable viewer. Minimal chrome. Ultra-dark backdrop.",
+      "features": ["Play/Pause", "Scrub bar with timestamps", "Quality dropdown", "Speed controls (0.25x to 3x)", "Download button"],
+      "filters": "Live CSS filters applied dynamically to the video element (e.g., grayscale, sepia, saturate, contrast for HDR-style)."
+    },
+    "galleryFeed": {
+      "style": "Caption-first hover reveal. The gallery remains visually quiet until hovered.",
+      "cards": "Subtle card elevation on hover (-translate-y-1, ring-1 ring-white/20). Dim overlay on image to preserve text legibility."
+    },
+    "folders": {
+      "style": "16:9 ratio blocks. Dark gradient scrim at the bottom.",
+      "features": "Drag-and-drop sortable (using framer-motion), editable titles, custom icon/cover uploads."
+    },
+    "tagChips": {
+      "style": "Sharp rectangles, high contrast border (border-white/20), text-xs uppercase. Hover fills with white/10.",
+      "active": "bg-white text-black",
+      "exclude": "bg-red-900/30 text-red-400 border-red-500/50 (for -tag syntax)"
+    },
+    "uploadFlow": {
+      "style": "Glassmorphism modal (backdrop-blur-xl bg-black/60 border border-white/10).",
+      "behavior": "Simulated 'Pending Review' state with a progress bar and status text before finalizing the upload."
+    }
+  },
+  "media": {
+    "image_urls": {
+      "hero_backgrounds": [
+        {
+          "url": "https://images.unsplash.com/photo-1527348857765-589fb3b5d6f6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwxfHxtb29keSUyMGxhbmRzY2FwZSUyMHBob3RvZ3JhcGh5fGVufDB8fHx8MTc3OTAyNDczNnww&ixlib=rb-4.1.0&q=85",
+          "description": "moody landscape photography for immersive hero sections",
+          "category": "background"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1475070929565-c985b496cb9f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwyfHxtb29keSUyMGxhbmRzY2FwZSUyMHBob3RvZ3JhcGh5fGVufDB8fHx8MTc3OTAyNDczNnww&ixlib=rb-4.1.0&q=85",
+          "description": "flowing river in forest, dark moody vibe",
+          "category": "background"
+        }
+      ],
+      "avatar_placeholders": [
+        {
+          "url": "https://images.unsplash.com/photo-1532170579297-281918c8ae72?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwyfHxjcmVhdGl2ZSUyMHBlcnNvbiUyMHBvcnRyYWl0JTIwZGFya3xlbnwwfHx8fDE3NzkwMjQ3MzZ8MA&ixlib=rb-4.1.0&q=85",
+          "description": "creative portrait for user avatars",
+          "category": "avatar"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1634733049839-0292be607569?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwxfHxjcmVhdGl2ZSUyMHBlcnNvbiUyMHBvcnRyYWl0JTIwZGFya3xlbnwwfHx8fDE3NzkwMjQ3MzZ8MA&ixlib=rb-4.1.0&q=85",
+          "description": "dark artistic portrait",
+          "category": "avatar"
+        }
+      ],
+      "gallery_placeholders": [
+        {
+          "url": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzh8MHwxfHNlYXJjaHwxfHxjaW5lbWF0aWMlMjBhcnQlMjBwb3J0cmFpdHxlbnwwfHx8fDE3NzkwMjQ3MzZ8MA&ixlib=rb-4.1.0&q=85",
+          "description": "cinematic art piece for feed placeholder",
+          "category": "gallery"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1508185140592-283327020902?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzh8MHwxfHNlYXJjaHwzfHxjaW5lbWF0aWMlMjBhcnQlMjBwb3J0cmFpdHxlbnwwfHx8fDE3NzkwMjQ3MzZ8MA&ixlib=rb-4.1.0&q=85",
+          "description": "artistic fashion shot",
+          "category": "gallery"
+        }
+      ]
+    }
+  },
+  "instructions_to_main_agent": [
+    "TECH STACK: React, Tailwind CSS, Shadcn UI primitives, Framer Motion, Lucide-React for icons.",
+    "COMPONENT STRATEGY: Use standard Shadcn components for complex logic (Dropdowns, Dialogs, Selects) but strip out standard Vercel styles to match this dark cinematic theme. Do not rely heavily on the Shadcn 'Card' wrapper; build custom layout surfaces with raw tailwind for the masonry feeds.",
+    "CSS FILTERS: To achieve 'HDR, B&W, Sepia, Saturation, Sharpness' live on videos/images, apply inline React style filters (e.g. style={{ filter: `contrast(${hdrVal}) grayscale(${bwVal})` }}).",
+    "VIDEO PLAYER: Use the native HTML5 <video> API wrapped in a custom React component to overlay the timeline scrub bar, speed settings, and quality dropdowns.",
+    "ICONS: Install and use 'lucide-react' for all iconography (Play, Pause, Settings, Download, Search, Filters, Folders).",
+    "SEARCH: Implement tag parsing logic. If a tag starts with '-', visually represent it as a red 'exclude' tag chip.",
+    "TESTING: Every interactive and informational element MUST include a data-testid attribute formatted in kebab-case representing its role (e.g. data-testid=\"upload-submit-button\").",
+    "FILE EXTENSIONS: Use .js files (JSX syntax) as specified in the environment requirements. No .tsx."
+  ]
+}
