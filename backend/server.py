@@ -224,10 +224,20 @@ async def user_profile(username: str, viewer: Optional[dict] = Depends(get_curre
 
 @api_router.patch("/users/me")
 async def update_me(data: dict, user: dict = Depends(get_current_user)):
-    allowed = {k: v for k, v in data.items() if k in ("display_name", "bio", "avatar_url", "banner_url")}
+    allowed = {k: v for k, v in data.items() if k in ("display_name", "bio", "avatar_url", "banner_url", "profile_extra")}
     if allowed:
         await db.users.update_one({"id": user["id"]}, {"$set": allowed})
     u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0})
+    return u
+
+
+@api_router.patch("/admin/users/{user_id}/profile")
+async def admin_edit_profile(user_id: str, data: dict, user: dict = Depends(require_dev)):
+    """Dev can edit anyone's profile fully — structured creator-page editor."""
+    allowed = {k: v for k, v in data.items() if k in ("display_name", "bio", "avatar_url", "banner_url", "profile_extra", "role")}
+    if allowed:
+        await db.users.update_one({"id": user_id}, {"$set": allowed})
+    u = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
     return u
 
 
@@ -914,11 +924,12 @@ async def on_startup():
             "role": "dev",
             "bio": "Platform creator. Curating the cinematic.",
             "avatar_url": "",
+            "banner_url": "",
+            "profile_extra": {},
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
         logger.info("Seeded dev account: %s", admin_email)
     else:
-        # ensure role is dev and password matches env
         updates = {}
         if existing.get("role") != "dev":
             updates["role"] = "dev"
@@ -926,6 +937,47 @@ async def on_startup():
             updates["password_hash"] = hash_password(admin_pw)
         if updates:
             await db.users.update_one({"email": admin_email}, {"$set": updates})
+
+    # Seed demo accounts for testing layouts
+    demo_seeds = [
+        {"email": "alice@test.local", "username": "alice", "password": "alice12345",
+         "display_name": "Alice Demo", "role": "user",
+         "bio": "Just here to browse and like things.",
+         "avatar_url": "", "banner_url": ""},
+        {"email": "star@test.local", "username": "starlight", "password": "star12345",
+         "display_name": "Starlight",
+         "role": "creator",
+         "bio": "Cinematic still-life and original character work.",
+         "avatar_url": "", "banner_url": "",
+         "profile_extra": {
+             "about": "Multimedia artist working in original character design and short-form animation.",
+             "age_or_dob": "—",
+             "gender": "—",
+             "likes": "moody lighting, analog film",
+             "interests": "storytelling, lighting design",
+             "hobbies": "film photography",
+             "birthplace": "—",
+             "links": "",
+         }},
+    ]
+    for s in demo_seeds:
+        ex = await db.users.find_one({"email": s["email"]})
+        if not ex:
+            await db.users.insert_one({
+                "id": str(uuid.uuid4()),
+                "email": s["email"], "username": s["username"],
+                "password_hash": hash_password(s["password"]),
+                "display_name": s["display_name"], "role": s["role"],
+                "bio": s["bio"], "avatar_url": s.get("avatar_url", ""),
+                "banner_url": s.get("banner_url", ""),
+                "profile_extra": s.get("profile_extra", {}),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            })
+            logger.info("Seeded demo account: %s", s["email"])
+        else:
+            # Ensure password is current
+            if not verify_password(s["password"], ex["password_hash"]):
+                await db.users.update_one({"email": s["email"]}, {"$set": {"password_hash": hash_password(s["password"])}})
 
 
 @app.on_event("shutdown")

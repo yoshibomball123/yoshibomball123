@@ -27,7 +27,7 @@ export default function NavBar() {
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--text-muted)]" />
           <input
             name="q"
-            className="input pl-9 !py-2 text-xs sm:text-sm w-full"
+            className="input pl-10 !py-2 text-xs sm:text-sm w-full"
             placeholder="Search"
             data-testid="nav-search-input"
           />

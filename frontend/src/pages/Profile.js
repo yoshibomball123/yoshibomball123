@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import api, { fileUrl } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
 import MediaCard from "@/components/MediaCard";
+import ProfileExtraEditor, { ProfileExtraDisplay } from "@/components/ProfileExtraEditor";
 import { Edit3, Camera, Upload as UploadIcon } from "lucide-react";
 
 const SORT_OPTIONS = [
@@ -29,7 +30,7 @@ export default function Profile() {
   const [folders, setFolders] = useState([]);
   const [sort, setSort] = useState("recent");
   const [editing, setEditing] = useState(false);
-  const [edit, setEdit] = useState({ display_name: "", bio: "", avatar_url: "", banner_url: "" });
+  const [edit, setEdit] = useState({ display_name: "", bio: "", avatar_url: "", banner_url: "", profile_extra: {} });
   const [activeStories, setActiveStories] = useState([]);
   const [storyViewer, setStoryViewer] = useState(null);
   const avatarRef = useRef(null);
@@ -39,7 +40,7 @@ export default function Profile() {
   const loadProfile = async () => {
     const { data } = await api.get(`/users/${username}`);
     setProfile(data);
-    setEdit({ display_name: data.display_name, bio: data.bio || "", avatar_url: data.avatar_url || "", banner_url: data.banner_url || "" });
+    setEdit({ display_name: data.display_name, bio: data.bio || "", avatar_url: data.avatar_url || "", banner_url: data.banner_url || "", profile_extra: data.profile_extra || {} });
     return data;
   };
 
@@ -104,8 +105,12 @@ export default function Profile() {
   };
 
   const saveProfile = async () => {
-    await api.patch("/users/me", edit);
-    await refresh();
+    if (user?.role === "dev" && profile.id !== user.id) {
+      await api.patch(`/admin/users/${profile.id}/profile`, edit);
+    } else {
+      await api.patch("/users/me", edit);
+      await refresh();
+    }
     await loadProfile();
     setEditing(false);
   };
