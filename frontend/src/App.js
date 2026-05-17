@@ -12,6 +12,9 @@ import Profile from "@/pages/Profile";
 import Folders from "@/pages/Folders";
 import FolderDetail from "@/pages/FolderDetail";
 import Admin from "@/pages/Admin";
+import Apply from "@/pages/Apply";
+import Account from "@/pages/Account";
+import Liked from "@/pages/Liked";
 import { Toaster } from "sonner";
 
 function NotFound() {
@@ -41,6 +44,9 @@ export default function App() {
             <Route path="/folders" element={<Folders />} />
             <Route path="/folder/:id" element={<FolderDetail />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/apply" element={<Apply />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/liked" element={<Liked />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           <Toaster theme="dark" position="bottom-right" />

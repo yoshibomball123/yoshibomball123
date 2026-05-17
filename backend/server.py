@@ -573,6 +573,101 @@ async def list_comments(media_id: str):
     items = await cur.to_list(500)
     return items
 
+# ---------- Creator applications ----------
+@api_router.post("/applications")
+async def submit_application(payload: dict, user: dict = Depends(get_current_user)):
+    if user.get("role") in ("creator", "dev"):
+        raise HTTPException(400, "Already a creator")
+    existing = await db.creator_applications.find_one({"user_id": user["id"], "status": "pending"})
+    if existing:
+        raise HTTPException(400, "Application already pending")
+    reason = (payload or {}).get("reason", "")
+    portfolio_url = (payload or {}).get("portfolio_url", "")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "username": user["username"],
+        "display_name": user.get("display_name", user["username"]),
+        "reason": reason,
+        "portfolio_url": portfolio_url,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "reviewed_at": None,
+    }
+    await db.creator_applications.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.get("/applications/me")
+async def my_application(user: dict = Depends(get_current_user)):
+    a = await db.creator_applications.find_one(
+        {"user_id": user["id"]}, {"_id": 0}, sort=[("created_at", -1)]
+    )
+    return a or {"status": "none"}
+
+
+@api_router.get("/admin/applications")
+async def admin_apps(user: dict = Depends(require_dev)):
+    cur = db.creator_applications.find({}, {"_id": 0}).sort("created_at", -1)
+    return await cur.to_list(500)
+
+
+@api_router.post("/admin/applications/{app_id}/approve")
+async def approve_app(app_id: str, user: dict = Depends(require_dev)):
+    a = await db.creator_applications.find_one({"id": app_id})
+    if not a:
+        raise HTTPException(404, "Not found")
+    await db.users.update_one({"id": a["user_id"]}, {"$set": {"role": "creator"}})
+    await db.creator_applications.update_one(
+        {"id": app_id},
+        {"$set": {"status": "approved", "reviewed_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    return {"ok": True}
+
+
+@api_router.post("/admin/applications/{app_id}/deny")
+async def deny_app(app_id: str, user: dict = Depends(require_dev)):
+    a = await db.creator_applications.find_one({"id": app_id})
+    if not a:
+        raise HTTPException(404, "Not found")
+    await db.creator_applications.update_one(
+        {"id": app_id},
+        {"$set": {"status": "denied", "reviewed_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    return {"ok": True}
+
+
+# Quick promote/demote by username (dev one-click)
+@api_router.post("/admin/promote")
+async def promote_by_username(payload: dict, user: dict = Depends(require_dev)):
+    target_username = (payload or {}).get("username", "").lower().lstrip("@")
+    new_role = (payload or {}).get("role", "creator")
+    if new_role not in ("user", "creator", "dev"):
+        raise HTTPException(400, "Invalid role")
+    if not target_username:
+        raise HTTPException(400, "Username required")
+    result = await db.users.update_one({"username": target_username}, {"$set": {"role": new_role}})
+    if result.matched_count == 0:
+        raise HTTPException(404, "User not found")
+    u = await db.users.find_one({"username": target_username}, {"_id": 0, "password_hash": 0})
+    return u
+
+
+@api_router.get("/me/liked")
+async def my_liked(user: dict = Depends(get_current_user), page: int = 1, page_size: int = 24):
+    skip = max(0, (page - 1) * page_size)
+    likes = await db.likes.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).skip(skip).limit(page_size).to_list(page_size)
+    ids = [l["media_id"] for l in likes]
+    items = []
+    if ids:
+        cur = db.media.find({"id": {"$in": ids}, "status": "published"}, {"_id": 0})
+        media_by_id = {m["id"]: m async for m in cur}
+        items = [media_by_id[i] for i in ids if i in media_by_id]
+    return {"items": items, "page": page, "total": await db.likes.count_documents({"user_id": user["id"]})}
+
+
+
 
 @api_router.post("/comments")
 async def create_comment(data: CommentCreate, user: dict = Depends(get_current_user)):

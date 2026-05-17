@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { Search, Upload, FolderOpen, Shield, User, LogOut, Menu, X } from "lucide-react";
+import UserMenu from "@/components/UserMenu";
+import { Search, Upload, FolderOpen, Shield, LogOut, Menu, X, User } from "lucide-react";
 
 export default function NavBar() {
   const { user, logout } = useAuth();
@@ -27,7 +28,7 @@ export default function NavBar() {
           <input
             name="q"
             className="input pl-9 !py-2 text-xs sm:text-sm w-full"
-            placeholder="search · tag · -exclude"
+            placeholder="Search"
             data-testid="nav-search-input"
           />
         </form>
@@ -49,14 +50,7 @@ export default function NavBar() {
 
         <div className="hidden lg:flex items-center gap-2 shrink-0">
           {user ? (
-            <>
-              <Link to={`/u/${user.username}`} className="btn ghost !text-xs" data-testid="nav-profile">
-                <User size={14}/>{user.username}
-              </Link>
-              <button onClick={logout} className="btn ghost !px-2" title="logout" data-testid="nav-logout-btn">
-                <LogOut size={14}/>
-              </button>
-            </>
+            <UserMenu />
           ) : (
             <Link to="/auth" className="btn primary !text-xs" data-testid="nav-signin">Sign in</Link>
           )}
@@ -84,7 +78,15 @@ export default function NavBar() {
               <>
                 <NavLink onClick={() => setOpen(false)} to="/folders" className="btn ghost justify-start !text-xs" data-testid="nav-m-folders"><FolderOpen size={14}/>Folders</NavLink>
                 <NavLink onClick={() => setOpen(false)} to="/upload" className="btn ghost justify-start !text-xs" data-testid="nav-m-upload"><Upload size={14}/>Upload</NavLink>
-                <NavLink onClick={() => setOpen(false)} to={`/u/${user.username}`} className="btn ghost justify-start !text-xs" data-testid="nav-m-profile"><User size={14}/>@{user.username}</NavLink>
+                {user.role === "creator" || user.role === "dev" ? (
+                  <NavLink onClick={() => setOpen(false)} to={`/u/${user.username}`} className="btn ghost justify-start !text-xs" data-testid="nav-m-profile"><User size={14}/>My page</NavLink>
+                ) : (
+                  <NavLink onClick={() => setOpen(false)} to="/account" className="btn ghost justify-start !text-xs" data-testid="nav-m-profile"><User size={14}/>My account</NavLink>
+                )}
+                <NavLink onClick={() => setOpen(false)} to="/liked" className="btn ghost justify-start !text-xs" data-testid="nav-m-liked">Liked</NavLink>
+                {user.role === "user" && (
+                  <NavLink onClick={() => setOpen(false)} to="/apply" className="btn ghost justify-start !text-xs !text-[color:var(--accent)]" data-testid="nav-m-apply">Apply for creator</NavLink>
+                )}
               </>
             )}
             {user?.role === "dev" && (

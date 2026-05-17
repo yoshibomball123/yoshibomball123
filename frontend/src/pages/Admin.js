@@ -2,23 +2,28 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { fileUrl } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { Shield, Check, Users, Image as ImageIcon, FolderOpen, MessageSquare, Hash } from "lucide-react";
+import { Shield, Check, Users, Image as ImageIcon, FolderOpen, MessageSquare, Hash, X as XIcon, Zap } from "lucide-react";
 
 export default function Admin() {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [pending, setPending] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [promoteName, setPromoteName] = useState("");
+  const [promoteMsg, setPromoteMsg] = useState("");
 
   const load = async () => {
-    const [s, u, p] = await Promise.all([
+    const [s, u, p, a] = await Promise.all([
       api.get("/admin/stats"),
       api.get("/admin/users"),
       api.get("/admin/pending"),
+      api.get("/admin/applications"),
     ]);
     setStats(s.data);
     setUsers(u.data);
     setPending(p.data);
+    setApps(a.data);
   };
 
   useEffect(() => { if (user?.role === "dev") load(); }, [user]);
@@ -35,9 +40,29 @@ export default function Admin() {
     load();
   };
 
+  const approveApp = async (aid) => {
+    await api.post(`/admin/applications/${aid}/approve`);
+    load();
+  };
+  const denyApp = async (aid) => {
+    await api.post(`/admin/applications/${aid}/deny`);
+    load();
+  };
   const promote = async (uid, role) => {
     await api.patch(`/admin/users/${uid}`, { role });
     load();
+  };
+  const promoteByName = async (e) => {
+    e.preventDefault();
+    setPromoteMsg("");
+    try {
+      const { data } = await api.post("/admin/promote", { username: promoteName, role: "creator" });
+      setPromoteMsg(`@${data.username} is now ${data.role}.`);
+      setPromoteName("");
+      load();
+    } catch (e) {
+      setPromoteMsg(e?.response?.data?.detail || "Failed");
+    }
   };
 
   const STATS = [
@@ -65,6 +90,45 @@ export default function Admin() {
           ))}
         </div>
       )}
+
+      <section className="mb-12" data-testid="admin-quick-promote">
+        <h2 className="heading text-2xl mb-4">Quick promote</h2>
+        <form onSubmit={promoteByName} className="flex flex-wrap gap-2 items-center border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4">
+          <Zap size={14} className="text-[color:var(--accent)]" />
+          <input className="input flex-1 min-w-[200px] text-sm" placeholder="@username to promote to creator" value={promoteName} onChange={(e) => setPromoteName(e.target.value)} data-testid="admin-promote-input" />
+          <button className="btn primary !text-xs" data-testid="admin-promote-btn">Make creator</button>
+          {promoteMsg && <p className="text-xs mono text-[color:var(--text-muted)] w-full">{promoteMsg}</p>}
+        </form>
+      </section>
+
+      <section className="mb-12" data-testid="admin-applications-section">
+        <h2 className="heading text-2xl mb-4">Creator applications <span className="mono text-xs text-[color:var(--text-muted)] ml-2">{apps.filter(a => a.status === "pending").length} pending</span></h2>
+        {apps.length === 0 ? (
+          <p className="text-sm text-[color:var(--text-muted)]" data-testid="admin-apps-empty">No applications.</p>
+        ) : (
+          <div className="space-y-2">
+            {apps.map((a) => (
+              <div key={a.id} className="border border-white/10 p-4 flex items-start gap-4 flex-wrap" data-testid={`admin-app-${a.id}`}>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-white">@{a.username}</p>
+                    <span className={`tag-chip ${a.status === 'pending' ? '' : a.status === 'approved' ? 'active' : ''}`}>{a.status}</span>
+                  </div>
+                  <p className="mono text-[10px] text-[color:var(--text-muted)] mt-1">{new Date(a.created_at).toLocaleString()}</p>
+                  {a.reason && <p className="text-sm text-[color:var(--text-muted)] mt-2">{a.reason}</p>}
+                  {a.portfolio_url && <a href={a.portfolio_url} target="_blank" rel="noreferrer" className="text-xs underline mono text-[color:var(--accent)]">{a.portfolio_url}</a>}
+                </div>
+                {a.status === "pending" && (
+                  <div className="flex gap-2">
+                    <button onClick={() => approveApp(a.id)} className="btn primary !text-xs" data-testid={`admin-app-approve-${a.id}`}><Check size={12}/>Approve</button>
+                    <button onClick={() => denyApp(a.id)} className="btn danger !text-xs" data-testid={`admin-app-deny-${a.id}`}><XIcon size={12}/>Deny</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="mb-12" data-testid="admin-pending-section">
         <h2 className="heading text-2xl mb-4">Pending review <span className="mono text-xs text-[color:var(--text-muted)] ml-2">{pending.length}</span></h2>
