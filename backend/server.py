@@ -192,8 +192,9 @@ async def register(data: RegisterIn):
 
 @api_router.post("/auth/login")
 async def login(data: LoginIn):
-    email = data.email.lower()
-    user = await db.users.find_one({"email": email})
+    identifier = data.email.lower().strip().lstrip("@")
+    # Accept either email or username
+    user = await db.users.find_one({"$or": [{"email": identifier}, {"username": identifier}]})
     if not user or not verify_password(data.password, user["password_hash"]):
         raise HTTPException(401, "Invalid credentials")
     token = create_token(user["id"])

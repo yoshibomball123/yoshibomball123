@@ -47,8 +47,8 @@ export default function Auth() {
             </>
           )}
           <div>
-            <label className="label">Email</label>
-            <input className="input" type="email" required value={form.email} onChange={e => set("email", e.target.value)} data-testid="auth-email" />
+            <label className="label">Email or username</label>
+            <input className="input" type="text" required value={form.email} onChange={e => set("email", e.target.value)} data-testid="auth-email" />
           </div>
           <div>
             <label className="label">Password</label>

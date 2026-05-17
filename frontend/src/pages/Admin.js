@@ -12,7 +12,7 @@ export default function Admin() {
   const [apps, setApps] = useState([]);
   const [promoteName, setPromoteName] = useState("");
   const [promoteMsg, setPromoteMsg] = useState("");
-  const [createForm, setCreateForm] = useState({ username: "", display_name: "", role: "creator", password: "demo12345" });
+  const [createForm, setCreateForm] = useState({ username: "", display_name: "", email: "", role: "creator", password: "demo12345" });
   const [createMsg, setCreateMsg] = useState("");
 
   const load = async () => {
@@ -73,7 +73,7 @@ export default function Admin() {
     try {
       const { data } = await api.post("/admin/users", createForm);
       setCreateMsg(`Created @${data.username} (${data.role}). Password: ${createForm.password}`);
-      setCreateForm({ username: "", display_name: "", role: "creator", password: "demo12345" });
+      setCreateForm({ username: "", display_name: "", email: "", role: "creator", password: "demo12345" });
       load();
     } catch (e) {
       setCreateMsg(e?.response?.data?.detail || "Failed");
@@ -120,14 +120,18 @@ export default function Admin() {
         <h2 className="heading text-2xl mb-4">Create account</h2>
         <form onSubmit={createAccount} className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4 grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
           <div className="md:col-span-3">
-            <label className="label">Username</label>
+            <label className="label">Username *</label>
             <input className="input text-sm" required value={createForm.username} onChange={(e) => setCreateForm({...createForm, username: e.target.value})} placeholder="lowercase_handle" data-testid="admin-create-username" />
           </div>
           <div className="md:col-span-3">
             <label className="label">Display name</label>
             <input className="input text-sm" value={createForm.display_name} onChange={(e) => setCreateForm({...createForm, display_name: e.target.value})} placeholder="Public name" data-testid="admin-create-display-name" />
           </div>
-          <div className="md:col-span-2">
+          <div className="md:col-span-3">
+            <label className="label">Email <span className="text-[color:var(--text-muted)] normal-case tracking-normal">(optional)</span></label>
+            <input className="input text-sm" type="email" value={createForm.email} onChange={(e) => setCreateForm({...createForm, email: e.target.value})} placeholder="auto-generated if blank" data-testid="admin-create-email" />
+          </div>
+          <div className="md:col-span-1">
             <label className="label">Role</label>
             <select className="input text-sm" value={createForm.role} onChange={(e) => setCreateForm({...createForm, role: e.target.value})} data-testid="admin-create-role">
               <option value="user">Member</option>
@@ -135,15 +139,15 @@ export default function Admin() {
               <option value="dev">Dev</option>
             </select>
           </div>
-          <div className="md:col-span-2">
+          <div className="md:col-span-1">
             <label className="label">Password</label>
             <input className="input text-sm" value={createForm.password} onChange={(e) => setCreateForm({...createForm, password: e.target.value})} data-testid="admin-create-password" />
           </div>
-          <button className="btn primary !text-xs md:col-span-2 justify-center" data-testid="admin-create-btn"><UserPlus size={12}/>Create</button>
+          <button className="btn primary !text-xs md:col-span-1 justify-center" data-testid="admin-create-btn"><UserPlus size={12}/>Create</button>
           {createMsg && <p className="md:col-span-12 mono text-[10px] text-[color:var(--text-muted)]">{createMsg}</p>}
         </form>
         <p className="text-[10px] mono text-[color:var(--text-muted)] mt-2">
-          Use this to spin up creator accounts you want to credit content to. After creating, go to that user's profile to fill the page builder, then use the Upload page's "Upload as" field with their handle.
+          Username can be used to sign in (no email required). After creating, visit their profile to build the page, then upload content using "Upload as @handle".
         </p>
       </section>
 
