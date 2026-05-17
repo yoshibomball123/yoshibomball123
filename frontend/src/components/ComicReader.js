@@ -40,13 +40,25 @@ export default function ComicReader({ pages, filterString }) {
 
   const Reader = (
     <div className={full ? "fixed inset-0 z-50 bg-black flex flex-col" : "relative bg-black border border-white/10"} data-testid="comic-reader">
-      <div className={full ? "flex-1 overflow-auto flex items-start justify-center p-4" : "relative max-h-[85vh] overflow-auto"}>
+      {/* Big mobile-friendly exit when fullscreen */}
+      {full && (
+        <button
+          onClick={() => setFull(false)}
+          className="fixed top-3 right-3 z-[60] w-12 h-12 rounded-full bg-black/80 backdrop-blur border border-white/30 text-white flex items-center justify-center active:scale-95"
+          data-testid="comic-fullscreen-exit"
+          aria-label="exit fullscreen"
+        >
+          <X size={22} />
+        </button>
+      )}
+
+      <div className={full ? "flex-1 overflow-auto flex items-start justify-center p-3 pt-16" : "relative max-h-[85vh] overflow-auto"}>
         <img
           src={fileUrl(pages[idx])}
           alt={`Page ${idx + 1}`}
           style={{ filter: filterString }}
           className={full
-            ? "max-w-none min-h-full object-contain cursor-pointer"
+            ? "max-w-none w-auto h-auto object-contain cursor-pointer"
             : "block max-w-full mx-auto cursor-pointer"}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();

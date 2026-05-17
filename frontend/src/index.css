@@ -20,6 +20,8 @@ html, body, #root {
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
+  overflow-x: hidden;
+  max-width: 100vw;
 }
 
 body {
@@ -29,6 +31,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg);
 }
+
+* { box-sizing: border-box; }
+
+img, video { max-width: 100%; height: auto; }
 
 h1, h2, h3, h4, h5, .heading {
   font-family: 'Outfit', sans-serif;
