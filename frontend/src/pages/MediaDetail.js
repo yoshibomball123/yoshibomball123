@@ -109,10 +109,10 @@ export default function MediaDetail() {
             <div className="flex items-center gap-2 shrink-0">
               <button onClick={like} className="btn ghost" disabled={!user} data-testid="media-like-btn"><Heart size={14}/>{m.likes || 0}</button>
               {user && <button onClick={() => setShowAdd((s) => !s)} className="btn ghost" data-testid="media-add-folder-btn"><FolderPlus size={14}/></button>}
-              {isOwner && !editing && <button onClick={startEdit} className="btn ghost" data-testid="media-edit-btn"><Edit3 size={14}/></button>}
-              {isOwner && editing && <button onClick={saveEdit} className="btn primary !text-xs" data-testid="media-save-btn"><Save size={14}/>Save</button>}
-              {isOwner && editing && <button onClick={() => setEditing(false)} className="btn ghost" data-testid="media-cancel-edit"><X size={14}/></button>}
-              {isOwner && <button onClick={remove} className="btn danger" data-testid="media-delete-btn"><Trash2 size={14}/></button>}
+              {canEdit && !editing && <button onClick={startEdit} className="btn ghost" data-testid="media-edit-btn"><Edit3 size={14}/></button>}
+              {canEdit && editing && <button onClick={saveEdit} className="btn primary !text-xs" data-testid="media-save-btn"><Save size={14}/>Save</button>}
+              {canEdit && editing && <button onClick={() => setEditing(false)} className="btn ghost" data-testid="media-cancel-edit"><X size={14}/></button>}
+              {canEdit && <button onClick={remove} className="btn danger" data-testid="media-delete-btn"><Trash2 size={14}/></button>}
             </div>
           </div>
 
