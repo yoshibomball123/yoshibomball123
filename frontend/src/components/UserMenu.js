@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { User, FolderOpen, Heart, Sparkles, Shield, LogOut, ChevronDown, IdCard } from "lucide-react";
 
 export default function UserMenu() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -20,6 +21,12 @@ export default function UserMenu() {
 
   if (!user) return null;
   const isCreator = user.role === "creator" || user.role === "dev";
+
+  const handleLogout = () => {
+    logout();
+    setOpen(false);
+    navigate("/");
+  };
 
   return (
     <div className="relative" ref={ref} data-testid="user-menu">
@@ -76,7 +83,7 @@ export default function UserMenu() {
             </Link>
           )}
 
-          <button onClick={() => { logout(); setOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-white/5 text-sm border-t border-white/10 text-left" data-testid="menu-logout">
+          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-white/5 text-sm border-t border-white/10 text-left" data-testid="menu-logout">
             <LogOut size={14}/>Sign out
           </button>
         </div>

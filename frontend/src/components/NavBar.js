@@ -94,7 +94,7 @@ export default function NavBar() {
             )}
             <div className="border-t border-white/10 mt-2 pt-2">
               {user ? (
-                <button onClick={() => { logout(); setOpen(false); }} className="btn ghost justify-start !text-xs w-full" data-testid="nav-m-logout"><LogOut size={14}/>Sign out</button>
+                <button onClick={() => { logout(); setOpen(false); navigate('/'); }} className="btn ghost justify-start !text-xs w-full" data-testid="nav-m-logout"><LogOut size={14}/>Sign out</button>
               ) : (
                 <Link onClick={() => setOpen(false)} to="/auth" className="btn primary !text-xs w-full justify-center" data-testid="nav-m-signin">Sign in</Link>
               )}

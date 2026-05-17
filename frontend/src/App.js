@@ -1,4 +1,5 @@
 import "@/App.css";
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import NavBar from "@/components/NavBar";
@@ -28,6 +29,17 @@ function NotFound() {
 }
 
 export default function App() {
+  useEffect(() => {
+    const kill = () => {
+      const els = document.querySelectorAll('#emergent-badge, a[href*="emergent.sh"]');
+      els.forEach((el) => el.remove());
+    };
+    kill();
+    const obs = new MutationObserver(kill);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
   return (
     <div className="App grain min-h-screen">
       <AuthProvider>

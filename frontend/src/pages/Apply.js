@@ -30,6 +30,7 @@ export default function Apply() {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (!window.confirm("Submit this application to the dev team for review?")) return;
     setErr("");
     setBusy(true);
     try {

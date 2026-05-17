@@ -789,12 +789,15 @@ async def autocomplete_users(q: str = "", limit: int = 8):
 # ---------- Creators ----------
 @api_router.get("/creators")
 async def list_creators(q: str = "", sort: str = "popular", page: int = 1, page_size: int = 24):
-    """Browse creators. Sort: popular (by followers) | recent (newest) | active (most uploads)."""
-    filt = {}
+    """Browse creators. Only users with role='creator' show up here."""
+    filt = {"role": "creator"}
     if q:
-        filt = {"$or": [
-            {"username": {"$regex": f"^{q.lower()}"}},
-            {"display_name": {"$regex": q, "$options": "i"}},
+        filt = {"$and": [
+            {"role": "creator"},
+            {"$or": [
+                {"username": {"$regex": f"^{q.lower()}"}},
+                {"display_name": {"$regex": q, "$options": "i"}},
+            ]}
         ]}
     skip = max(0, (page - 1) * page_size)
     total = await db.users.count_documents(filt)
@@ -872,6 +875,52 @@ async def admin_stats(user: dict = Depends(require_dev)):
 async def admin_users(user: dict = Depends(require_dev)):
     cur = db.users.find({}, {"_id": 0, "password_hash": 0}).sort("created_at", -1)
     return await cur.to_list(500)
+
+
+@api_router.post("/admin/users")
+async def admin_create_user(payload: dict, user: dict = Depends(require_dev)):
+    """Dev: create accounts directly without email verification."""
+    username = (payload or {}).get("username", "").strip().lower().lstrip("@")
+    display_name = (payload or {}).get("display_name", "").strip() or username
+    role = (payload or {}).get("role", "creator")
+    password = (payload or {}).get("password", "demo12345")
+    email = (payload or {}).get("email", f"{username}@local.created").lower()
+    if not username:
+        raise HTTPException(400, "Username required")
+    if role not in ("user", "creator", "dev"):
+        raise HTTPException(400, "Invalid role")
+    if await db.users.find_one({"username": username}):
+        raise HTTPException(400, "Username taken")
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(400, "Email taken")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "email": email,
+        "username": username,
+        "password_hash": hash_password(password),
+        "display_name": display_name,
+        "role": role,
+        "bio": "",
+        "avatar_url": "",
+        "banner_url": "",
+        "profile_extra": {},
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.users.insert_one(doc)
+    doc.pop("password_hash", None)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.delete("/admin/users/{user_id}")
+async def admin_delete_user(user_id: str, user: dict = Depends(require_dev)):
+    if user_id == user["id"]:
+        raise HTTPException(400, "Cannot delete yourself")
+    target = await db.users.find_one({"id": user_id})
+    if not target:
+        raise HTTPException(404, "Not found")
+    await db.users.delete_one({"id": user_id})
+    return {"ok": True}
 
 
 @api_router.patch("/admin/users/{user_id}")

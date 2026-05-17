@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { fileUrl } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { Shield, Check, Users, Image as ImageIcon, FolderOpen, MessageSquare, Hash, X as XIcon, Zap } from "lucide-react";
+import { Shield, Check, Users, Image as ImageIcon, FolderOpen, MessageSquare, Hash, X as XIcon, Zap, UserPlus, Trash2 } from "lucide-react";
 
 export default function Admin() {
   const { user } = useAuth();
@@ -12,6 +12,8 @@ export default function Admin() {
   const [apps, setApps] = useState([]);
   const [promoteName, setPromoteName] = useState("");
   const [promoteMsg, setPromoteMsg] = useState("");
+  const [createForm, setCreateForm] = useState({ username: "", display_name: "", role: "creator", password: "demo12345" });
+  const [createMsg, setCreateMsg] = useState("");
 
   const load = async () => {
     const [s, u, p, a] = await Promise.all([
@@ -65,6 +67,29 @@ export default function Admin() {
     }
   };
 
+  const createAccount = async (e) => {
+    e.preventDefault();
+    setCreateMsg("");
+    try {
+      const { data } = await api.post("/admin/users", createForm);
+      setCreateMsg(`Created @${data.username} (${data.role}). Password: ${createForm.password}`);
+      setCreateForm({ username: "", display_name: "", role: "creator", password: "demo12345" });
+      load();
+    } catch (e) {
+      setCreateMsg(e?.response?.data?.detail || "Failed");
+    }
+  };
+
+  const deleteAccount = async (uid, username) => {
+    if (!window.confirm(`Delete account @${username}? This removes the user — their media stays attributed by username.`)) return;
+    try {
+      await api.delete(`/admin/users/${uid}`);
+      load();
+    } catch (e) {
+      alert(e?.response?.data?.detail || "Failed");
+    }
+  };
+
   const STATS = [
     { k: "users", icon: Users, l: "Users" },
     { k: "media", icon: ImageIcon, l: "Media" },
@@ -90,6 +115,37 @@ export default function Admin() {
           ))}
         </div>
       )}
+
+      <section className="mb-12" data-testid="admin-create-account">
+        <h2 className="heading text-2xl mb-4">Create account</h2>
+        <form onSubmit={createAccount} className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4 grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+          <div className="md:col-span-3">
+            <label className="label">Username</label>
+            <input className="input text-sm" required value={createForm.username} onChange={(e) => setCreateForm({...createForm, username: e.target.value})} placeholder="lowercase_handle" data-testid="admin-create-username" />
+          </div>
+          <div className="md:col-span-3">
+            <label className="label">Display name</label>
+            <input className="input text-sm" value={createForm.display_name} onChange={(e) => setCreateForm({...createForm, display_name: e.target.value})} placeholder="Public name" data-testid="admin-create-display-name" />
+          </div>
+          <div className="md:col-span-2">
+            <label className="label">Role</label>
+            <select className="input text-sm" value={createForm.role} onChange={(e) => setCreateForm({...createForm, role: e.target.value})} data-testid="admin-create-role">
+              <option value="user">Member</option>
+              <option value="creator">Creator</option>
+              <option value="dev">Dev</option>
+            </select>
+          </div>
+          <div className="md:col-span-2">
+            <label className="label">Password</label>
+            <input className="input text-sm" value={createForm.password} onChange={(e) => setCreateForm({...createForm, password: e.target.value})} data-testid="admin-create-password" />
+          </div>
+          <button className="btn primary !text-xs md:col-span-2 justify-center" data-testid="admin-create-btn"><UserPlus size={12}/>Create</button>
+          {createMsg && <p className="md:col-span-12 mono text-[10px] text-[color:var(--text-muted)]">{createMsg}</p>}
+        </form>
+        <p className="text-[10px] mono text-[color:var(--text-muted)] mt-2">
+          Use this to spin up creator accounts you want to credit content to. After creating, go to that user's profile to fill the page builder, then use the Upload page's "Upload as" field with their handle.
+        </p>
+      </section>
 
       <section className="mb-12" data-testid="admin-quick-promote">
         <h2 className="heading text-2xl mb-4">Quick promote</h2>
@@ -176,11 +232,16 @@ export default function Admin() {
                   </td>
                   <td className="p-3 text-right">
                     {u.id !== user.id && (
-                      u.role === 'dev' ? (
-                        <button onClick={() => promote(u.id, 'user')} className="btn ghost !text-[10px]" data-testid={`admin-demote-${u.id}`}>Demote</button>
-                      ) : (
-                        <button onClick={() => promote(u.id, 'dev')} className="btn !text-[10px]" data-testid={`admin-promote-${u.id}`}>Make dev</button>
-                      )
+                      <div className="inline-flex gap-1">
+                        {u.role === 'dev' ? (
+                          <button onClick={() => promote(u.id, 'user')} className="btn ghost !text-[10px]" data-testid={`admin-demote-${u.id}`}>Demote</button>
+                        ) : u.role === 'creator' ? (
+                          <button onClick={() => promote(u.id, 'user')} className="btn ghost !text-[10px]" data-testid={`admin-unpromote-${u.id}`}>Make member</button>
+                        ) : (
+                          <button onClick={() => promote(u.id, 'creator')} className="btn !text-[10px]" data-testid={`admin-promote-${u.id}`}>Make creator</button>
+                        )}
+                        <button onClick={() => deleteAccount(u.id, u.username)} className="btn danger !text-[10px]" data-testid={`admin-delete-user-${u.id}`}><Trash2 size={11}/></button>
+                      </div>
                     )}
                   </td>
                 </tr>

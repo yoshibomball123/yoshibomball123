@@ -35,9 +35,9 @@ export default function Creators() {
   return (
     <div className="max-w-[1600px] mx-auto px-6 py-10 fade-up" data-testid="creators-page">
       <p className="label">Browse mode · Creators</p>
-      <h1 className="heading text-5xl tracking-tighter font-light mt-2 mb-2">People making things.</h1>
+      <h1 className="heading text-4xl md:text-5xl tracking-tighter font-light mt-2 mb-2">Verified creators.</h1>
       <p className="text-sm text-[color:var(--text-muted)] mb-8">
-        Looking for tags instead? <Link to="/search" className="text-white underline underline-offset-4">Switch to tag search</Link>.
+        Approved creators with public pages. Looking for tags instead? <Link to="/search" className="text-white underline underline-offset-4">Switch to tag search</Link>.
       </p>
 
       <div className="flex flex-wrap items-center gap-3 mb-8">

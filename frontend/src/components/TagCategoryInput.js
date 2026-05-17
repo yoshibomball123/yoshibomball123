@@ -12,8 +12,8 @@ export function CategoryTagInput({ label, color, value, onChange, placeholder })
   const remove = (t) => onChange(value.filter((x) => x !== t));
   return (
     <div data-testid={`tagcat-${label.toLowerCase()}`}>
-      <label className="label flex items-center gap-2">
-        <span className="inline-block w-2 h-2 rounded-full" style={{ background: color }} />
+      <label className="label flex items-center gap-3">
+        <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: color }} />
         {label}
       </label>
       <div className="flex gap-2">
@@ -70,8 +70,8 @@ export function FeaturedUserPicker({ value, onChange }) {
 
   return (
     <div data-testid="featured-picker">
-      <label className="label flex items-center gap-2">
-        <span className="inline-block w-2 h-2 rounded-full bg-[color:var(--accent)]" />
+      <label className="label flex items-center gap-3">
+        <span className="inline-block w-2.5 h-2.5 rounded-full bg-[color:var(--accent)] shrink-0" />
         Featured users (credited stars)
       </label>
       <div className="relative">

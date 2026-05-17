@@ -72,9 +72,13 @@ export default function MediaDetail() {
     setM(data); setEditing(false);
   };
   const remove = async () => {
-    if (!window.confirm("Delete this media?")) return;
-    await api.delete(`/media/${id}`);
-    window.location.href = "/";
+    if (!window.confirm(`Delete "${m.title}"? This cannot be undone.`)) return;
+    try {
+      await api.delete(`/media/${id}`);
+      window.location.href = `/u/${m.owner_username}`;
+    } catch (e) {
+      alert("Delete failed: " + (e?.response?.data?.detail || e.message));
+    }
   };
 
   return (
