@@ -1,73 +1,628 @@
-from fastapi import FastAPI, APIRouter
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
-
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
+import os
+import uuid
+import asyncio
+import shutil
+import logging
+import bcrypt
+import jwt
+from datetime import datetime, timezone, timedelta
+from typing import List, Optional
+
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, Request, Query, BackgroundTasks
+from fastapi.staticfiles import StaticFiles
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field
+
+
+# ---------- Config ----------
+JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_ALGO = "HS256"
+JWT_EXPIRE_DAYS = 7
+
+UPLOAD_DIR = ROOT_DIR / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
+app = FastAPI(title="Atelier API")
 api_router = APIRouter(prefix="/api")
+security = HTTPBearer(auto_error=False)
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+# ---------- Utility ----------
+def hash_password(pw: str) -> str:
+    return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
+def verify_password(pw: str, h: str) -> bool:
+    try:
+        return bcrypt.checkpw(pw.encode(), h.encode())
+    except Exception:
+        return False
+
+
+def create_token(user_id: str) -> str:
+    payload = {
+        "sub": user_id,
+        "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRE_DAYS),
+        "iat": datetime.now(timezone.utc),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+
+
+async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> dict:
+    if not creds:
+        raise HTTPException(401, "Not authenticated")
+    try:
+        payload = jwt.decode(creds.credentials, JWT_SECRET, algorithms=[JWT_ALGO])
+    except jwt.PyJWTError:
+        raise HTTPException(401, "Invalid token")
+    user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
+    if not user:
+        raise HTTPException(401, "User not found")
+    return user
+
+
+async def get_current_user_optional(creds: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> Optional[dict]:
+    if not creds:
+        return None
+    try:
+        payload = jwt.decode(creds.credentials, JWT_SECRET, algorithms=[JWT_ALGO])
+        user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
+        return user
+    except Exception:
+        return None
+
+
+def require_dev(user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") != "dev":
+        raise HTTPException(403, "Dev access required")
+    return user
+
+
+# ---------- Models ----------
+class RegisterIn(BaseModel):
+    email: str
+    username: str
+    password: str
+    display_name: Optional[str] = None
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: str
+    email: str
+    username: str
+    display_name: str
+    role: str
+    bio: str = ""
+    avatar_url: str = ""
+    created_at: str
+
+
+class MediaCreate(BaseModel):
+    title: str
+    description: str = ""
+    tags: List[str] = []
+    media_type: str  # "image" | "video"
+    media_url: str
+    thumbnail_url: str = ""
+
+
+class MediaUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[List[str]] = None
+
+
+class FolderCreate(BaseModel):
+    name: str
+    cover_url: Optional[str] = ""
+
+
+class FolderUpdate(BaseModel):
+    name: Optional[str] = None
+    cover_url: Optional[str] = None
+    item_order: Optional[List[str]] = None
+
+
+class FolderItemIn(BaseModel):
+    media_id: str
+
+
+class CommentCreate(BaseModel):
+    media_id: str
+    content: str
+
+
+# ---------- Auth Routes ----------
+@api_router.post("/auth/register")
+async def register(data: RegisterIn):
+    email = data.email.lower()
+    username = data.username.strip().lower()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(400, "Email already registered")
+    if await db.users.find_one({"username": username}):
+        raise HTTPException(400, "Username taken")
+    user_id = str(uuid.uuid4())
+    doc = {
+        "id": user_id,
+        "email": email,
+        "username": username,
+        "password_hash": hash_password(data.password),
+        "display_name": data.display_name or username,
+        "role": "user",
+        "bio": "",
+        "avatar_url": "",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.users.insert_one(doc)
+    token = create_token(user_id)
+    doc.pop("password_hash", None)
+    doc.pop("_id", None)
+    return {"token": token, "user": doc}
+
+
+@api_router.post("/auth/login")
+async def login(data: LoginIn):
+    email = data.email.lower()
+    user = await db.users.find_one({"email": email})
+    if not user or not verify_password(data.password, user["password_hash"]):
+        raise HTTPException(401, "Invalid credentials")
+    token = create_token(user["id"])
+    user.pop("password_hash", None)
+    user.pop("_id", None)
+    return {"token": token, "user": user}
+
+
+@api_router.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    return user
+
+
+# ---------- Users ----------
+@api_router.get("/users/{username}")
+async def user_profile(username: str, viewer: Optional[dict] = Depends(get_current_user_optional)):
+    u = await db.users.find_one({"username": username.lower()}, {"_id": 0, "password_hash": 0})
+    if not u:
+        raise HTTPException(404, "User not found")
+    media_count = await db.media.count_documents({"owner_id": u["id"], "status": "published"})
+    followers = await db.follows.count_documents({"following_id": u["id"]})
+    following = await db.follows.count_documents({"follower_id": u["id"]})
+    is_following = False
+    if viewer:
+        is_following = bool(await db.follows.find_one({"follower_id": viewer["id"], "following_id": u["id"]}))
+    return {**u, "media_count": media_count, "followers": followers, "following": following, "is_following": is_following}
+
+
+@api_router.patch("/users/me")
+async def update_me(data: dict, user: dict = Depends(get_current_user)):
+    allowed = {k: v for k, v in data.items() if k in ("display_name", "bio", "avatar_url")}
+    if allowed:
+        await db.users.update_one({"id": user["id"]}, {"$set": allowed})
+    u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0})
+    return u
+
+
+@api_router.post("/users/{user_id}/follow")
+async def follow_user(user_id: str, user: dict = Depends(get_current_user)):
+    if user_id == user["id"]:
+        raise HTTPException(400, "Cannot follow yourself")
+    existing = await db.follows.find_one({"follower_id": user["id"], "following_id": user_id})
+    if existing:
+        await db.follows.delete_one({"follower_id": user["id"], "following_id": user_id})
+        return {"following": False}
+    await db.follows.insert_one({
+        "id": str(uuid.uuid4()),
+        "follower_id": user["id"],
+        "following_id": user_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"following": True}
+
+
+# ---------- Upload (file) ----------
+@api_router.post("/uploads/file")
+async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    ext = Path(file.filename).suffix.lower() or ""
+    fname = f"{uuid.uuid4().hex}{ext}"
+    fpath = UPLOAD_DIR / fname
+    with fpath.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+    url = f"/api/files/{fname}"
+    return {"url": url, "filename": fname}
+
+
+# ---------- Media ----------
+async def _finalize_review(media_id: str):
+    """Simulate review: after a few seconds, set status to published."""
+    await asyncio.sleep(4)
+    await db.media.update_one({"id": media_id}, {"$set": {"status": "published"}})
+
+
+@api_router.post("/media")
+async def create_media(data: MediaCreate, background: BackgroundTasks, user: dict = Depends(get_current_user)):
+    media_id = str(uuid.uuid4())
+    norm_tags = [t.strip().lower().replace(" ", "_") for t in data.tags if t.strip()]
+    doc = {
+        "id": media_id,
+        "owner_id": user["id"],
+        "owner_username": user["username"],
+        "title": data.title,
+        "description": data.description,
+        "tags": norm_tags,
+        "media_type": data.media_type,
+        "media_url": data.media_url,
+        "thumbnail_url": data.thumbnail_url or data.media_url,
+        "status": "pending",
+        "views": 0,
+        "likes": 0,
+        "rating_sum": 0,
+        "rating_count": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.media.insert_one(doc)
+    # Increment tag counts
+    for t in norm_tags:
+        await db.tags.update_one({"name": t}, {"$inc": {"count": 1}, "$setOnInsert": {"name": t}}, upsert=True)
+    background.add_task(_finalize_review, media_id)
+    doc.pop("_id", None)
+    return doc
+
+
+def _parse_query(q: str):
+    """Returns (include_tags, exclude_tags, text)."""
+    include, exclude, text = [], [], []
+    for tok in (q or "").split():
+        if tok.startswith("-") and len(tok) > 1:
+            exclude.append(tok[1:].lower())
+        elif tok.startswith("+") and len(tok) > 1:
+            include.append(tok[1:].lower())
+        else:
+            include.append(tok.lower())
+            text.append(tok.lower())
+    return include, exclude, text
+
+
+@api_router.get("/media")
+async def list_media(
+    q: str = "",
+    sort: str = "recent",  # recent | popular | top
+    page: int = 1,
+    page_size: int = 24,
+    owner: Optional[str] = None,
+    status: str = "published",
+):
+    include, exclude, text = _parse_query(q)
+    filt = {"status": status}
+    if owner:
+        filt["owner_id"] = owner
+    if include:
+        filt["tags"] = {"$all": include}
+    if exclude:
+        filt.setdefault("tags", {})
+        if isinstance(filt["tags"], dict):
+            filt["tags"]["$nin"] = exclude
+        else:
+            filt["tags"] = {"$all": filt["tags"], "$nin": exclude}
+
+    sort_spec = [("created_at", -1)]
+    if sort == "popular":
+        sort_spec = [("views", -1), ("created_at", -1)]
+    elif sort == "top":
+        sort_spec = [("likes", -1), ("created_at", -1)]
+
+    skip = max(0, (page - 1) * page_size)
+    total = await db.media.count_documents(filt)
+    cur = db.media.find(filt, {"_id": 0}).sort(sort_spec).skip(skip).limit(page_size)
+    items = await cur.to_list(page_size)
+    return {"items": items, "total": total, "page": page, "page_size": page_size, "pages": max(1, (total + page_size - 1) // page_size)}
+
+
+@api_router.get("/media/{media_id}")
+async def get_media(media_id: str):
+    m = await db.media.find_one({"id": media_id}, {"_id": 0})
+    if not m:
+        raise HTTPException(404, "Not found")
+    await db.media.update_one({"id": media_id}, {"$inc": {"views": 1}})
+    m["views"] = m.get("views", 0) + 1
+    return m
+
+
+@api_router.patch("/media/{media_id}")
+async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(get_current_user)):
+    m = await db.media.find_one({"id": media_id})
+    if not m:
+        raise HTTPException(404, "Not found")
+    if m["owner_id"] != user["id"] and user.get("role") != "dev":
+        raise HTTPException(403, "Forbidden")
+    updates = {k: v for k, v in data.model_dump(exclude_none=True).items()}
+    if "tags" in updates:
+        updates["tags"] = [t.strip().lower().replace(" ", "_") for t in updates["tags"]]
+    if updates:
+        await db.media.update_one({"id": media_id}, {"$set": updates})
+    out = await db.media.find_one({"id": media_id}, {"_id": 0})
+    return out
+
+
+@api_router.delete("/media/{media_id}")
+async def delete_media(media_id: str, user: dict = Depends(get_current_user)):
+    m = await db.media.find_one({"id": media_id})
+    if not m:
+        raise HTTPException(404, "Not found")
+    if m["owner_id"] != user["id"] and user.get("role") != "dev":
+        raise HTTPException(403, "Forbidden")
+    await db.media.delete_one({"id": media_id})
+    return {"ok": True}
+
+
+@api_router.post("/media/{media_id}/like")
+async def like_media(media_id: str, user: dict = Depends(get_current_user)):
+    existing = await db.likes.find_one({"user_id": user["id"], "media_id": media_id})
+    if existing:
+        await db.likes.delete_one({"user_id": user["id"], "media_id": media_id})
+        await db.media.update_one({"id": media_id}, {"$inc": {"likes": -1}})
+        return {"liked": False}
+    await db.likes.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "media_id": media_id, "created_at": datetime.now(timezone.utc).isoformat()})
+    await db.media.update_one({"id": media_id}, {"$inc": {"likes": 1}})
+    return {"liked": True}
+
+
+@api_router.post("/media/{media_id}/rate")
+async def rate_media(media_id: str, payload: dict, user: dict = Depends(get_current_user)):
+    rating = int(payload.get("rating", 0))
+    if rating < 1 or rating > 5:
+        raise HTTPException(400, "Rating must be 1-5")
+    existing = await db.ratings.find_one({"user_id": user["id"], "media_id": media_id})
+    if existing:
+        diff = rating - existing["rating"]
+        await db.ratings.update_one({"id": existing["id"]}, {"$set": {"rating": rating}})
+        await db.media.update_one({"id": media_id}, {"$inc": {"rating_sum": diff}})
+    else:
+        await db.ratings.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "media_id": media_id, "rating": rating, "created_at": datetime.now(timezone.utc).isoformat()})
+        await db.media.update_one({"id": media_id}, {"$inc": {"rating_sum": rating, "rating_count": 1}})
+    m = await db.media.find_one({"id": media_id}, {"_id": 0})
+    return m
+
+
+# ---------- Folders ----------
+@api_router.get("/folders")
+async def list_folders(owner: Optional[str] = None, user: Optional[dict] = Depends(get_current_user_optional)):
+    target = owner or (user["id"] if user else None)
+    if not target:
+        raise HTTPException(400, "Provide owner or login")
+    cur = db.folders.find({"owner_id": target}, {"_id": 0}).sort("created_at", -1)
+    folders = await cur.to_list(500)
+    return folders
+
+
+@api_router.post("/folders")
+async def create_folder(data: FolderCreate, user: dict = Depends(get_current_user)):
+    fid = str(uuid.uuid4())
+    doc = {
+        "id": fid,
+        "owner_id": user["id"],
+        "name": data.name,
+        "cover_url": data.cover_url or "",
+        "item_ids": [],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.folders.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.get("/folders/{folder_id}")
+async def get_folder(folder_id: str):
+    f = await db.folders.find_one({"id": folder_id}, {"_id": 0})
+    if not f:
+        raise HTTPException(404, "Not found")
+    if f.get("item_ids"):
+        items = await db.media.find({"id": {"$in": f["item_ids"]}}, {"_id": 0}).to_list(500)
+        # preserve order
+        idx = {m["id"]: m for m in items}
+        f["items"] = [idx[i] for i in f["item_ids"] if i in idx]
+    else:
+        f["items"] = []
+    return f
+
+
+@api_router.patch("/folders/{folder_id}")
+async def update_folder(folder_id: str, data: FolderUpdate, user: dict = Depends(get_current_user)):
+    f = await db.folders.find_one({"id": folder_id})
+    if not f:
+        raise HTTPException(404, "Not found")
+    if f["owner_id"] != user["id"] and user.get("role") != "dev":
+        raise HTTPException(403, "Forbidden")
+    updates = {}
+    if data.name is not None:
+        updates["name"] = data.name
+    if data.cover_url is not None:
+        updates["cover_url"] = data.cover_url
+    if data.item_order is not None:
+        # filter to existing items only
+        current = set(f.get("item_ids", []))
+        updates["item_ids"] = [i for i in data.item_order if i in current]
+    if updates:
+        await db.folders.update_one({"id": folder_id}, {"$set": updates})
+    out = await db.folders.find_one({"id": folder_id}, {"_id": 0})
+    return out
+
+
+@api_router.post("/folders/{folder_id}/items")
+async def add_to_folder(folder_id: str, data: FolderItemIn, user: dict = Depends(get_current_user)):
+    f = await db.folders.find_one({"id": folder_id})
+    if not f or f["owner_id"] != user["id"]:
+        raise HTTPException(404, "Not found")
+    if data.media_id not in f.get("item_ids", []):
+        await db.folders.update_one({"id": folder_id}, {"$push": {"item_ids": data.media_id}})
+    out = await db.folders.find_one({"id": folder_id}, {"_id": 0})
+    return out
+
+
+@api_router.delete("/folders/{folder_id}/items/{media_id}")
+async def remove_from_folder(folder_id: str, media_id: str, user: dict = Depends(get_current_user)):
+    f = await db.folders.find_one({"id": folder_id})
+    if not f or f["owner_id"] != user["id"]:
+        raise HTTPException(404, "Not found")
+    await db.folders.update_one({"id": folder_id}, {"$pull": {"item_ids": media_id}})
+    return {"ok": True}
+
+
+@api_router.delete("/folders/{folder_id}")
+async def delete_folder(folder_id: str, user: dict = Depends(get_current_user)):
+    f = await db.folders.find_one({"id": folder_id})
+    if not f:
+        raise HTTPException(404, "Not found")
+    if f["owner_id"] != user["id"] and user.get("role") != "dev":
+        raise HTTPException(403, "Forbidden")
+    await db.folders.delete_one({"id": folder_id})
+    return {"ok": True}
+
+
+# ---------- Comments ----------
+@api_router.get("/comments")
+async def list_comments(media_id: str):
+    cur = db.comments.find({"media_id": media_id}, {"_id": 0}).sort("created_at", -1)
+    items = await cur.to_list(500)
+    return items
+
+
+@api_router.post("/comments")
+async def create_comment(data: CommentCreate, user: dict = Depends(get_current_user)):
+    doc = {
+        "id": str(uuid.uuid4()),
+        "media_id": data.media_id,
+        "user_id": user["id"],
+        "username": user["username"],
+        "display_name": user.get("display_name", user["username"]),
+        "avatar_url": user.get("avatar_url", ""),
+        "content": data.content,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.comments.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.delete("/comments/{comment_id}")
+async def delete_comment(comment_id: str, user: dict = Depends(get_current_user)):
+    c = await db.comments.find_one({"id": comment_id})
+    if not c:
+        raise HTTPException(404, "Not found")
+    if c["user_id"] != user["id"] and user.get("role") != "dev":
+        raise HTTPException(403, "Forbidden")
+    await db.comments.delete_one({"id": comment_id})
+    return {"ok": True}
+
+
+# ---------- Tags ----------
+@api_router.get("/tags")
+async def list_tags(q: str = "", limit: int = 50):
+    filt = {}
+    if q:
+        filt["name"] = {"$regex": f"^{q.lower()}"}
+    cur = db.tags.find(filt, {"_id": 0}).sort("count", -1).limit(limit)
+    return await cur.to_list(limit)
+
+
+# ---------- Feed (recommendation) ----------
+@api_router.get("/feed")
+async def feed(user: Optional[dict] = Depends(get_current_user_optional), page: int = 1, page_size: int = 24):
+    """Personalized feed: weighted by user's liked tags + recency, otherwise just recent + popular blend."""
+    tag_weights = {}
+    if user:
+        # Aggregate tags from user's liked media
+        liked = await db.likes.find({"user_id": user["id"]}, {"_id": 0}).limit(100).to_list(100)
+        media_ids = [l["media_id"] for l in liked]
+        if media_ids:
+            cur = db.media.find({"id": {"$in": media_ids}}, {"_id": 0, "tags": 1})
+            async for m in cur:
+                for t in m.get("tags", []):
+                    tag_weights[t] = tag_weights.get(t, 0) + 1
+
+    skip = max(0, (page - 1) * page_size)
+    # Get recent + popular pool
+    pool = await db.media.find({"status": "published"}, {"_id": 0}).sort("created_at", -1).limit(200).to_list(200)
+    # Score
+    for m in pool:
+        score = m.get("views", 0) * 0.1 + m.get("likes", 0) * 1.0
+        for t in m.get("tags", []):
+            score += tag_weights.get(t, 0) * 5
+        m["_score"] = score
+    pool.sort(key=lambda x: x["_score"], reverse=True)
+    items = pool[skip:skip + page_size]
+    for m in items:
+        m.pop("_score", None)
+    return {"items": items, "page": page, "page_size": page_size, "total": len(pool)}
+
+
+# ---------- Admin (dev) ----------
+@api_router.get("/admin/stats")
+async def admin_stats(user: dict = Depends(require_dev)):
+    return {
+        "users": await db.users.count_documents({}),
+        "media": await db.media.count_documents({}),
+        "pending_media": await db.media.count_documents({"status": "pending"}),
+        "folders": await db.folders.count_documents({}),
+        "comments": await db.comments.count_documents({}),
+        "tags": await db.tags.count_documents({}),
+    }
+
+
+@api_router.get("/admin/users")
+async def admin_users(user: dict = Depends(require_dev)):
+    cur = db.users.find({}, {"_id": 0, "password_hash": 0}).sort("created_at", -1)
+    return await cur.to_list(500)
+
+
+@api_router.patch("/admin/users/{user_id}")
+async def admin_update_user(user_id: str, data: dict, user: dict = Depends(require_dev)):
+    allowed = {k: v for k, v in data.items() if k in ("role", "display_name", "bio", "avatar_url")}
+    if allowed:
+        await db.users.update_one({"id": user_id}, {"$set": allowed})
+    u = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
+    return u
+
+
+@api_router.post("/admin/media/{media_id}/approve")
+async def admin_approve(media_id: str, user: dict = Depends(require_dev)):
+    await db.media.update_one({"id": media_id}, {"$set": {"status": "published"}})
+    return {"ok": True}
+
+
+@api_router.get("/admin/pending")
+async def admin_pending(user: dict = Depends(require_dev)):
+    cur = db.media.find({"status": "pending"}, {"_id": 0}).sort("created_at", -1)
+    return await cur.to_list(500)
+
+
+# ---------- Health ----------
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"status": "ok", "service": "atelier"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
+# Mount router and static files
 app.include_router(api_router)
+app.mount("/api/files", StaticFiles(directory=str(UPLOAD_DIR)), name="files")
 
 app.add_middleware(
     CORSMiddleware,
@@ -77,12 +632,47 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+# ---------- Startup: seed admin + indexes ----------
+@app.on_event("startup")
+async def on_startup():
+    await db.users.create_index("email", unique=True)
+    await db.users.create_index("username", unique=True)
+    await db.media.create_index("tags")
+    await db.media.create_index("owner_id")
+    await db.media.create_index("created_at")
+    await db.follows.create_index([("follower_id", 1), ("following_id", 1)], unique=True)
+    await db.likes.create_index([("user_id", 1), ("media_id", 1)], unique=True)
+    await db.ratings.create_index([("user_id", 1), ("media_id", 1)], unique=True)
+    await db.tags.create_index("name", unique=True)
+    # seed dev account
+    admin_email = os.environ.get("ADMIN_EMAIL", "dev@platform.local").lower()
+    admin_pw = os.environ.get("ADMIN_PASSWORD", "dev12345")
+    admin_username = os.environ.get("ADMIN_USERNAME", "dev").lower()
+    existing = await db.users.find_one({"email": admin_email})
+    if not existing:
+        await db.users.insert_one({
+            "id": str(uuid.uuid4()),
+            "email": admin_email,
+            "username": admin_username,
+            "password_hash": hash_password(admin_pw),
+            "display_name": "Dev",
+            "role": "dev",
+            "bio": "Platform creator. Curating the cinematic.",
+            "avatar_url": "",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        logger.info("Seeded dev account: %s", admin_email)
+    else:
+        # ensure role is dev and password matches env
+        updates = {}
+        if existing.get("role") != "dev":
+            updates["role"] = "dev"
+        if not verify_password(admin_pw, existing["password_hash"]):
+            updates["password_hash"] = hash_password(admin_pw)
+        if updates:
+            await db.users.update_one({"email": admin_email}, {"$set": updates})
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
