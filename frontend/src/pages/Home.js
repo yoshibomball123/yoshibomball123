@@ -32,6 +32,10 @@ export default function Home() {
             Browse, collect, and curate cinematic media. Search with intent — <span className="mono text-white/80">tag_name</span> to include,
             <span className="mono text-white/80"> -tag_name</span> to exclude. Build folders. Watch in full.
           </p>
+          <div className="flex flex-wrap gap-2 mt-6">
+            <a href="/search" className="btn !text-xs" data-testid="home-browse-tags">Browse by tags</a>
+            <a href="/creators" className="btn !text-xs" data-testid="home-browse-creators">Browse creators</a>
+          </div>
         </div>
         <div className="lg:col-span-4 border-l border-white/10 pl-8">
           <p className="label mb-3">Trending tags</p>

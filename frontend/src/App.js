@@ -4,6 +4,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import NavBar from "@/components/NavBar";
 import Home from "@/pages/Home";
 import Search from "@/pages/Search";
+import Creators from "@/pages/Creators";
 import Auth from "@/pages/Auth";
 import Upload from "@/pages/Upload";
 import MediaDetail from "@/pages/MediaDetail";
@@ -32,6 +33,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/creators" element={<Creators />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/upload" element={<Upload />} />
             <Route path="/m/:id" element={<MediaDetail />} />

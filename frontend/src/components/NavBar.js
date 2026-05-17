@@ -32,7 +32,8 @@ export default function NavBar() {
 
         <nav className="hidden md:flex items-center gap-1">
           <NavLink to="/" end className={({isActive}) => `btn ghost !text-xs ${isActive ? 'text-white' : ''}`} data-testid="nav-home">Home</NavLink>
-          <NavLink to="/search" className={({isActive}) => `btn ghost !text-xs ${isActive ? 'text-white' : ''}`} data-testid="nav-discover">Discover</NavLink>
+          <NavLink to="/search" className={({isActive}) => `btn ghost !text-xs ${isActive ? 'text-white' : ''}`} data-testid="nav-discover">Tags</NavLink>
+          <NavLink to="/creators" className={({isActive}) => `btn ghost !text-xs ${isActive ? 'text-white' : ''}`} data-testid="nav-creators">Creators</NavLink>
           {user && (
             <>
               <NavLink to="/folders" className="btn ghost !text-xs" data-testid="nav-folders"><FolderOpen size={14}/>Folders</NavLink>

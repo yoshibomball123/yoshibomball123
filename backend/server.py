@@ -533,6 +533,34 @@ async def delete_comment(comment_id: str, user: dict = Depends(get_current_user)
     return {"ok": True}
 
 
+# ---------- Creators ----------
+@api_router.get("/creators")
+async def list_creators(q: str = "", sort: str = "popular", page: int = 1, page_size: int = 24):
+    """Browse creators. Sort: popular (by followers) | recent (newest) | active (most uploads)."""
+    filt = {}
+    if q:
+        filt = {"$or": [
+            {"username": {"$regex": f"^{q.lower()}"}},
+            {"display_name": {"$regex": q, "$options": "i"}},
+        ]}
+    skip = max(0, (page - 1) * page_size)
+    total = await db.users.count_documents(filt)
+    cur = db.users.find(filt, {"_id": 0, "password_hash": 0}).skip(skip).limit(page_size)
+    users = await cur.to_list(page_size)
+    for u in users:
+        u["followers"] = await db.follows.count_documents({"following_id": u["id"]})
+        u["media_count"] = await db.media.count_documents({"owner_id": u["id"], "status": "published"})
+        samples = await db.media.find({"owner_id": u["id"], "status": "published"}, {"_id": 0, "id": 1, "thumbnail_url": 1, "media_url": 1, "media_type": 1}).sort("created_at", -1).limit(3).to_list(3)
+        u["samples"] = samples
+    if sort == "popular":
+        users.sort(key=lambda x: x["followers"], reverse=True)
+    elif sort == "active":
+        users.sort(key=lambda x: x["media_count"], reverse=True)
+    else:
+        users.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    return {"items": users, "total": total, "page": page, "pages": max(1, (total + page_size - 1) // page_size)}
+
+
 # ---------- Tags ----------
 @api_router.get("/tags")
 async def list_tags(q: str = "", limit: int = 50):
