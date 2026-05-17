@@ -277,6 +277,23 @@ async def _finalize_review(media_id: str):
     await db.media.update_one({"id": media_id}, {"$set": {"status": "published"}})
 
 
+def _norm_tags(lst):
+    return [t.strip().lower().replace(" ", "_") for t in (lst or []) if t and str(t).strip()]
+
+
+async def _resolve_users(usernames):
+    if not usernames:
+        return []
+    unames = [u.strip().lower().lstrip("@") for u in usernames if u and str(u).strip()]
+    if not unames:
+        return []
+    cur = db.users.find(
+        {"username": {"$in": unames}},
+        {"_id": 0, "id": 1, "username": 1, "display_name": 1, "avatar_url": 1},
+    )
+    return await cur.to_list(100)
+
+
 @api_router.post("/media")
 async def create_media(data: MediaCreate, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     media_id = str(uuid.uuid4())

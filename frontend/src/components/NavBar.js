@@ -24,10 +24,10 @@ export default function NavBar() {
         </Link>
 
         <form onSubmit={handleSearch} className="flex-1 relative min-w-0" data-testid="nav-search-form">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--text-muted)]" />
+          <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-[color:var(--text-muted)] pointer-events-none" />
           <input
             name="q"
-            className="input pl-10 !py-2 text-xs sm:text-sm w-full"
+            className="input !pl-12 !py-2 text-xs sm:text-sm w-full"
             placeholder="Search"
             data-testid="nav-search-input"
           />

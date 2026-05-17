@@ -227,7 +227,8 @@ button, a, [role="button"] { cursor: pointer; }
 .drag-item.dragging { opacity: 0.5; }
 .drag-over { box-shadow: inset 0 0 0 2px var(--accent); }
 
-/* Override Shadcn for our dark theme */
+/* Hide Emergent badge — user app shell */
+#emergent-badge { display: none !important; }
 .dark-shadcn input,
 .dark-shadcn textarea {
   background: transparent !important;
