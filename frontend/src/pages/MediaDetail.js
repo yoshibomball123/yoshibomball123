@@ -5,8 +5,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import VideoPlayer from "@/components/VideoPlayer";
 import ComicReader from "@/components/ComicReader";
 import FilterPanel, { DEFAULT_FILTERS, buildFilterString } from "@/components/FilterPanel";
-import TagChip from "@/components/TagChip";
+import { CategoryTagInput, FeaturedUserPicker, TAG_COLORS } from "@/components/TagCategoryInput";
 import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X } from "lucide-react";
+
+const TAG_CATS = [
+  { key: "tags_artist", label: "Artist", color: TAG_COLORS.artist },
+  { key: "tags_copyright", label: "Copyright", color: TAG_COLORS.copyright },
+  { key: "tags_star", label: "Star", color: TAG_COLORS.star },
+  { key: "tags_general", label: "General", color: TAG_COLORS.general },
+];
 
 export default function MediaDetail() {
   const { id } = useParams();
@@ -18,73 +25,53 @@ export default function MediaDetail() {
   const [folders, setFolders] = useState([]);
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [editForm, setEditForm] = useState({ title: "", description: "", tags: "" });
+  const [edit, setEdit] = useState(null);
   const [rating, setRating] = useState(0);
 
-  useEffect(() => {
-    (async () => {
-      const { data } = await api.get(`/media/${id}`);
-      setM(data);
-      const { data: cs } = await api.get("/comments", { params: { media_id: id } });
-      setComments(cs);
-    })();
-  }, [id]);
+  const load = async () => {
+    const { data } = await api.get(`/media/${id}`);
+    setM(data);
+    const { data: cs } = await api.get("/comments", { params: { media_id: id } });
+    setComments(cs);
+  };
 
-  useEffect(() => {
-    if (user) api.get("/folders").then(r => setFolders(r.data));
-  }, [user]);
+  useEffect(() => { load(); }, [id]);
+  useEffect(() => { if (user) api.get("/folders").then((r) => setFolders(r.data)); }, [user]);
 
-  if (!m) return <div className="p-10 text-[color:var(--text-muted)] mono" data-testid="media-loading">loading…</div>;
+  if (!m) return <div className="p-10 mono text-[color:var(--text-muted)]" data-testid="media-loading">loading…</div>;
 
   const filterStr = buildFilterString(filters);
   const isOwner = user && (user.id === m.owner_id || user.role === "dev");
   const avgRating = m.rating_count ? (m.rating_sum / m.rating_count).toFixed(1) : "—";
 
-  const like = async () => {
-    if (!user) return;
-    await api.post(`/media/${id}/like`);
-    const { data } = await api.get(`/media/${id}`);
-    setM(data);
-  };
-
-  const rate = async (r) => {
-    if (!user) return;
-    setRating(r);
-    const { data } = await api.post(`/media/${id}/rate`, { rating: r });
-    setM(data);
-  };
+  const like = async () => { if (!user) return; await api.post(`/media/${id}/like`); load(); };
+  const rate = async (r) => { if (!user) return; setRating(r); const { data } = await api.post(`/media/${id}/rate`, { rating: r }); setM(data); };
 
   const submitComment = async (e) => {
     e.preventDefault();
     if (!content.trim()) return;
     const { data } = await api.post("/comments", { media_id: id, content });
-    setComments([data, ...comments]);
-    setContent("");
+    setComments([data, ...comments]); setContent("");
   };
-
-  const deleteComment = async (cid) => {
-    await api.delete(`/comments/${cid}`);
-    setComments(comments.filter(c => c.id !== cid));
-  };
-
-  const addToFolder = async (fid) => {
-    await api.post(`/folders/${fid}/items`, { media_id: id });
-    setShowAdd(false);
-  };
+  const deleteComment = async (cid) => { await api.delete(`/comments/${cid}`); setComments(comments.filter((c) => c.id !== cid)); };
+  const addToFolder = async (fid) => { await api.post(`/folders/${fid}/items`, { media_id: id }); setShowAdd(false); };
 
   const startEdit = () => {
     setEditing(true);
-    setEditForm({ title: m.title, description: m.description, tags: (m.tags || []).join(" ") });
-  };
-
-  const saveEdit = async () => {
-    const { data } = await api.patch(`/media/${id}`, {
-      title: editForm.title, description: editForm.description,
-      tags: editForm.tags.split(/\s+/).filter(Boolean),
+    setEdit({
+      title: m.title,
+      description: m.description,
+      tags_artist: m.tags_artist || [],
+      tags_copyright: m.tags_copyright || [],
+      tags_star: m.tags_star || [],
+      tags_general: m.tags_general || [],
+      featured_usernames: (m.featured_users || []).map((u) => u.username),
     });
+  };
+  const saveEdit = async () => {
+    const { data } = await api.patch(`/media/${id}`, edit);
     setM(data); setEditing(false);
   };
-
   const remove = async () => {
     if (!window.confirm("Delete this media?")) return;
     await api.delete(`/media/${id}`);
@@ -112,35 +99,21 @@ export default function MediaDetail() {
           </div>
 
           <div className="mt-6 flex items-start justify-between gap-4">
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               {editing ? (
-                <input className="input heading text-2xl mb-3" value={editForm.title} onChange={e => setEditForm({...editForm, title: e.target.value})} data-testid="media-edit-title" />
+                <input className="input heading text-2xl mb-3" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} data-testid="media-edit-title" />
               ) : (
                 <h1 className="heading text-3xl md:text-4xl" data-testid="media-title">{m.title}</h1>
               )}
               <Link to={`/u/${m.owner_username}`} className="text-sm text-[color:var(--text-muted)] hover:text-white mono mt-1 inline-block" data-testid="media-owner">@{m.owner_username}</Link>
             </div>
-            <div className="flex items-center gap-2">
-              <button onClick={like} className="btn ghost" disabled={!user} data-testid="media-like-btn">
-                <Heart size={14}/> {m.likes || 0}
-              </button>
-              {user && (
-                <button onClick={() => setShowAdd(s => !s)} className="btn ghost" data-testid="media-add-folder-btn">
-                  <FolderPlus size={14}/>
-                </button>
-              )}
-              {isOwner && !editing && (
-                <button onClick={startEdit} className="btn ghost" data-testid="media-edit-btn"><Edit3 size={14}/></button>
-              )}
-              {isOwner && editing && (
-                <button onClick={saveEdit} className="btn primary !text-xs" data-testid="media-save-btn"><Save size={14}/>Save</button>
-              )}
-              {isOwner && editing && (
-                <button onClick={() => setEditing(false)} className="btn ghost" data-testid="media-cancel-edit"><X size={14}/></button>
-              )}
-              {isOwner && (
-                <button onClick={remove} className="btn danger" data-testid="media-delete-btn"><Trash2 size={14}/></button>
-              )}
+            <div className="flex items-center gap-2 shrink-0">
+              <button onClick={like} className="btn ghost" disabled={!user} data-testid="media-like-btn"><Heart size={14}/>{m.likes || 0}</button>
+              {user && <button onClick={() => setShowAdd((s) => !s)} className="btn ghost" data-testid="media-add-folder-btn"><FolderPlus size={14}/></button>}
+              {isOwner && !editing && <button onClick={startEdit} className="btn ghost" data-testid="media-edit-btn"><Edit3 size={14}/></button>}
+              {isOwner && editing && <button onClick={saveEdit} className="btn primary !text-xs" data-testid="media-save-btn"><Save size={14}/>Save</button>}
+              {isOwner && editing && <button onClick={() => setEditing(false)} className="btn ghost" data-testid="media-cancel-edit"><X size={14}/></button>}
+              {isOwner && <button onClick={remove} className="btn danger" data-testid="media-delete-btn"><Trash2 size={14}/></button>}
             </div>
           </div>
 
@@ -151,10 +124,8 @@ export default function MediaDetail() {
                 <p className="text-xs text-[color:var(--text-muted)]">No folders yet. <Link to="/folders" className="underline">Create one</Link>.</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {folders.map(f => (
-                    <button key={f.id} onClick={() => addToFolder(f.id)} className="tag-chip" data-testid={`media-folder-add-${f.id}`}>
-                      {f.name}
-                    </button>
+                  {folders.map((f) => (
+                    <button key={f.id} onClick={() => addToFolder(f.id)} className="tag-chip" data-testid={`media-folder-add-${f.id}`}>{f.name}</button>
                   ))}
                 </div>
               )}
@@ -162,47 +133,91 @@ export default function MediaDetail() {
           )}
 
           {editing ? (
-            <textarea className="input mt-4 min-h-[80px]" value={editForm.description} onChange={e => setEditForm({...editForm, description: e.target.value})} data-testid="media-edit-description" />
+            <textarea className="input mt-4 min-h-[80px]" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} data-testid="media-edit-description" />
           ) : (
             m.description && <p className="mt-4 text-[color:var(--text-muted)] leading-relaxed" data-testid="media-description">{m.description}</p>
           )}
-          {editing ? (
-            <input className="input mt-3 mono text-xs" value={editForm.tags} onChange={e => setEditForm({...editForm, tags: e.target.value})} placeholder="tag1 tag2 tag3" data-testid="media-edit-tags" />
-          ) : (
-            <div className="flex flex-wrap gap-1.5 mt-4" data-testid="media-tags">
-              {(m.tags || []).map(t => (
-                <Link key={t} to={`/search?q=${encodeURIComponent(t)}`}><TagChip tag={t} /></Link>
+
+          {/* Featured users */}
+          {!editing && (m.featured_users || []).length > 0 && (
+            <div className="mt-6" data-testid="media-featured">
+              <p className="label mb-2">Featured</p>
+              <div className="flex flex-wrap gap-2">
+                {m.featured_users.map((u) => (
+                  <Link key={u.id} to={`/u/${u.username}`} className="flex items-center gap-2 border border-white/10 hover:border-white/30 px-3 py-2 transition" data-testid={`media-featured-${u.username}`}>
+                    <div className="w-8 h-8 bg-[color:var(--surface-hover)] flex items-center justify-center text-xs">
+                      {u.avatar_url ? <img src={u.avatar_url} alt="" className="w-full h-full object-cover" /> : u.username[0]?.toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="text-sm">{u.display_name}</p>
+                      <p className="mono text-[10px] text-[color:var(--text-muted)]">@{u.username}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Tags grouped */}
+          {!editing && (
+            <div className="mt-6 space-y-3" data-testid="media-tags-grouped">
+              {TAG_CATS.map((c) => {
+                const list = m[c.key] || [];
+                if (list.length === 0) return null;
+                return (
+                  <div key={c.key} className="flex items-center gap-3">
+                    <span className="label !mb-0 w-20" style={{ color: c.color }}>{c.label}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {list.map((t) => (
+                        <Link key={t} to={`/search?q=${encodeURIComponent(t)}`} className="tag-chip" style={{ borderColor: c.color, color: c.color }}>
+                          {t}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Edit mode tag inputs */}
+          {editing && (
+            <div className="mt-6 space-y-4 border-t border-white/10 pt-4" data-testid="media-edit-categories">
+              <FeaturedUserPicker value={edit.featured_usernames} onChange={(v) => setEdit({ ...edit, featured_usernames: v })} />
+              {TAG_CATS.map((c) => (
+                <CategoryTagInput
+                  key={c.key} label={c.label} color={c.color}
+                  value={edit[c.key]}
+                  onChange={(v) => setEdit({ ...edit, [c.key]: v })}
+                />
               ))}
             </div>
           )}
 
           <div className="mt-6 flex items-center gap-6 border-t border-white/10 pt-4">
             <div className="flex items-center gap-1" data-testid="media-rating-stars">
-              {[1,2,3,4,5].map(r => (
+              {[1,2,3,4,5].map((r) => (
                 <button key={r} onClick={() => rate(r)} disabled={!user} className="text-[color:var(--accent)] disabled:opacity-30" data-testid={`media-rate-${r}`}>
-                  <Star size={18} fill={r <= (rating || Math.round(m.rating_sum / Math.max(m.rating_count,1))) ? "currentColor" : "none"} />
+                  <Star size={18} fill={r <= (rating || Math.round((m.rating_sum || 0) / Math.max(m.rating_count, 1))) ? "currentColor" : "none"} />
                 </button>
               ))}
               <span className="text-xs mono ml-2 text-[color:var(--text-muted)]">{avgRating} ({m.rating_count || 0})</span>
             </div>
-            <a href={fileUrl(m.media_url)} download className="btn ghost ml-auto" data-testid="media-download-btn">
-              <Download size={14}/>Download
-            </a>
+            <a href={fileUrl(m.media_url)} download className="btn ghost ml-auto" data-testid="media-download-btn"><Download size={14}/>Download</a>
           </div>
 
-          {/* Comments */}
           <section className="mt-12" data-testid="comments-section">
             <h2 className="heading text-2xl mb-4">Comments <span className="text-xs mono text-[color:var(--text-muted)] ml-2">{comments.length}</span></h2>
             {user ? (
               <form onSubmit={submitComment} className="flex gap-2 mb-6" data-testid="comment-form">
-                <input className="input flex-1" value={content} onChange={e => setContent(e.target.value)} placeholder="Add a comment…" data-testid="comment-input" />
+                <input className="input flex-1" value={content} onChange={(e) => setContent(e.target.value)} placeholder="Add a comment…" data-testid="comment-input" />
                 <button className="btn primary" data-testid="comment-submit">Post</button>
               </form>
             ) : (
               <p className="text-xs text-[color:var(--text-muted)] mb-6"><Link to="/auth" className="underline">Sign in</Link> to comment.</p>
             )}
             <div className="space-y-4">
-              {comments.map(c => (
+              {comments.map((c) => (
                 <div key={c.id} className="border border-white/10 p-4" data-testid={`comment-${c.id}`}>
                   <div className="flex items-center justify-between mb-1">
                     <Link to={`/u/${c.username}`} className="text-sm text-white hover:text-[color:var(--accent)]">@{c.username}</Link>

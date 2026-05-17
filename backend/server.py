@@ -120,17 +120,26 @@ class UserOut(BaseModel):
 class MediaCreate(BaseModel):
     title: str
     description: str = ""
-    tags: List[str] = []
+    tags: List[str] = []  # legacy/flat — combined automatically from categories
+    tags_artist: List[str] = []
+    tags_copyright: List[str] = []
+    tags_star: List[str] = []
+    tags_general: List[str] = []
+    featured_usernames: List[str] = []  # usernames of credited users
     media_type: str  # "image" | "video" | "comic"
     media_url: str
     thumbnail_url: str = ""
-    pages: List[str] = []  # comic pages in order; ignored for image/video
+    pages: List[str] = []
 
 
 class MediaUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
-    tags: Optional[List[str]] = None
+    tags_artist: Optional[List[str]] = None
+    tags_copyright: Optional[List[str]] = None
+    tags_star: Optional[List[str]] = None
+    tags_general: Optional[List[str]] = None
+    featured_usernames: Optional[List[str]] = None
 
 
 class FolderCreate(BaseModel):
@@ -215,7 +224,7 @@ async def user_profile(username: str, viewer: Optional[dict] = Depends(get_curre
 
 @api_router.patch("/users/me")
 async def update_me(data: dict, user: dict = Depends(get_current_user)):
-    allowed = {k: v for k, v in data.items() if k in ("display_name", "bio", "avatar_url")}
+    allowed = {k: v for k, v in data.items() if k in ("display_name", "bio", "avatar_url", "banner_url")}
     if allowed:
         await db.users.update_one({"id": user["id"]}, {"$set": allowed})
     u = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0})
@@ -308,16 +317,22 @@ def _parse_query(q: str):
 @api_router.get("/media")
 async def list_media(
     q: str = "",
-    sort: str = "recent",  # recent | popular | top
+    sort: str = "recent",  # recent | popular | top | oldest | views
     page: int = 1,
     page_size: int = 24,
     owner: Optional[str] = None,
+    featured: Optional[str] = None,  # user id appearing in featured_users
+    media_type: Optional[str] = None,  # image | video | comic
     status: str = "published",
 ):
     include, exclude, text = _parse_query(q)
     filt = {"status": status}
     if owner:
         filt["owner_id"] = owner
+    if featured:
+        filt["featured_users.id"] = featured
+    if media_type:
+        filt["media_type"] = media_type
     if include:
         filt["tags"] = {"$all": include}
     if exclude:
@@ -328,10 +343,12 @@ async def list_media(
             filt["tags"] = {"$all": filt["tags"], "$nin": exclude}
 
     sort_spec = [("created_at", -1)]
-    if sort == "popular":
+    if sort == "popular" or sort == "views":
         sort_spec = [("views", -1), ("created_at", -1)]
     elif sort == "top":
         sort_spec = [("likes", -1), ("created_at", -1)]
+    elif sort == "oldest":
+        sort_spec = [("created_at", 1)]
 
     skip = max(0, (page - 1) * page_size)
     total = await db.media.count_documents(filt)
@@ -357,9 +374,28 @@ async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(ge
         raise HTTPException(404, "Not found")
     if m["owner_id"] != user["id"] and user.get("role") != "dev":
         raise HTTPException(403, "Forbidden")
-    updates = {k: v for k, v in data.model_dump(exclude_none=True).items()}
-    if "tags" in updates:
-        updates["tags"] = [t.strip().lower().replace(" ", "_") for t in updates["tags"]]
+    payload = data.model_dump(exclude_none=True)
+    updates = {}
+    for k in ("title", "description"):
+        if k in payload:
+            updates[k] = payload[k]
+    cat_changed = False
+    for cat in ("tags_artist", "tags_copyright", "tags_star", "tags_general"):
+        if cat in payload:
+            updates[cat] = _norm_tags(payload[cat])
+            cat_changed = True
+    if cat_changed:
+        combined = list(dict.fromkeys(
+            updates.get("tags_artist", m.get("tags_artist", [])) +
+            updates.get("tags_copyright", m.get("tags_copyright", [])) +
+            updates.get("tags_star", m.get("tags_star", [])) +
+            updates.get("tags_general", m.get("tags_general", []))
+        ))
+        updates["tags"] = combined
+        for t in combined:
+            await db.tags.update_one({"name": t}, {"$inc": {"count": 0}, "$setOnInsert": {"name": t, "count": 1}}, upsert=True)
+    if "featured_usernames" in payload:
+        updates["featured_users"] = await _resolve_users(payload["featured_usernames"])
     if updates:
         await db.media.update_one({"id": media_id}, {"$set": updates})
     out = await db.media.find_one({"id": media_id}, {"_id": 0})
@@ -535,6 +571,68 @@ async def delete_comment(comment_id: str, user: dict = Depends(get_current_user)
         raise HTTPException(403, "Forbidden")
     await db.comments.delete_one({"id": comment_id})
     return {"ok": True}
+
+
+# ---------- Stories ----------
+@api_router.post("/stories")
+async def create_story(payload: dict, user: dict = Depends(get_current_user)):
+    media_url = (payload or {}).get("media_url")
+    if not media_url:
+        raise HTTPException(400, "media_url required")
+    now = datetime.now(timezone.utc)
+    doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "username": user["username"],
+        "display_name": user.get("display_name", user["username"]),
+        "avatar_url": user.get("avatar_url", ""),
+        "media_url": media_url,
+        "media_type": (payload or {}).get("media_type", "image"),
+        "created_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=24)).isoformat(),
+    }
+    await db.stories.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.get("/stories")
+async def list_stories():
+    now_iso = datetime.now(timezone.utc).isoformat()
+    cur = db.stories.find({"expires_at": {"$gt": now_iso}}, {"_id": 0}).sort("created_at", -1)
+    items = await cur.to_list(500)
+    by_user = {}
+    for s in items:
+        by_user.setdefault(s["user_id"], {
+            "user_id": s["user_id"], "username": s["username"],
+            "display_name": s["display_name"], "avatar_url": s["avatar_url"], "stories": []
+        })
+        by_user[s["user_id"]]["stories"].append(s)
+    return list(by_user.values())
+
+
+@api_router.delete("/stories/{story_id}")
+async def delete_story(story_id: str, user: dict = Depends(get_current_user)):
+    s = await db.stories.find_one({"id": story_id})
+    if not s:
+        raise HTTPException(404, "Not found")
+    if s["user_id"] != user["id"] and user.get("role") != "dev":
+        raise HTTPException(403, "Forbidden")
+    await db.stories.delete_one({"id": story_id})
+    return {"ok": True}
+
+
+# ---------- User autocomplete ----------
+@api_router.get("/users/search/autocomplete")
+async def autocomplete_users(q: str = "", limit: int = 8):
+    if not q:
+        return []
+    cur = db.users.find(
+        {"$or": [{"username": {"$regex": f"^{q.lower()}"}}, {"display_name": {"$regex": q, "$options": "i"}}]},
+        {"_id": 0, "id": 1, "username": 1, "display_name": 1, "avatar_url": 1}
+    ).limit(limit)
+    return await cur.to_list(limit)
+
 
 
 # ---------- Creators ----------

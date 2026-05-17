@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "@/api";
 import MediaCard from "@/components/MediaCard";
+import StoriesRail from "@/components/StoriesRail";
 
 export default function Home() {
   const [items, setItems] = useState([]);
@@ -49,6 +50,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <StoriesRail />
 
       <div className="flex items-baseline justify-between mb-6">
         <h2 className="heading text-2xl">For you</h2>
