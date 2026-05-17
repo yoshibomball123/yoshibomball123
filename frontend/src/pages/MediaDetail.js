@@ -6,12 +6,11 @@ import VideoPlayer from "@/components/VideoPlayer";
 import ComicReader from "@/components/ComicReader";
 import FilterPanel, { DEFAULT_FILTERS, buildFilterString } from "@/components/FilterPanel";
 import { CategoryTagInput, FeaturedUserPicker, TAG_COLORS } from "@/components/TagCategoryInput";
-import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X } from "lucide-react";
+import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X, UserCog } from "lucide-react";
 
 const TAG_CATS = [
   { key: "tags_artist", label: "Artist", color: TAG_COLORS.artist },
   { key: "tags_copyright", label: "Copyright", color: TAG_COLORS.copyright },
-  { key: "tags_star", label: "Star", color: TAG_COLORS.star },
   { key: "tags_general", label: "General", color: TAG_COLORS.general },
 ];
 
@@ -41,7 +40,7 @@ export default function MediaDetail() {
   if (!m) return <div className="p-10 mono text-[color:var(--text-muted)]" data-testid="media-loading">loading…</div>;
 
   const filterStr = buildFilterString(filters);
-  const isOwner = user && (user.id === m.owner_id || user.role === "dev");
+  const canEdit = user?.role === "dev";
   const avgRating = m.rating_count ? (m.rating_sum / m.rating_count).toFixed(1) : "—";
 
   const like = async () => { if (!user) return; await api.post(`/media/${id}/like`); load(); };
@@ -63,9 +62,9 @@ export default function MediaDetail() {
       description: m.description,
       tags_artist: m.tags_artist || [],
       tags_copyright: m.tags_copyright || [],
-      tags_star: m.tags_star || [],
       tags_general: m.tags_general || [],
       featured_usernames: (m.featured_users || []).map((u) => u.username),
+      owner_username: m.owner_username,
     });
   };
   const saveEdit = async () => {
@@ -183,6 +182,15 @@ export default function MediaDetail() {
           {/* Edit mode tag inputs */}
           {editing && (
             <div className="mt-6 space-y-4 border-t border-white/10 pt-4" data-testid="media-edit-categories">
+              <div className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4">
+                <label className="label flex items-center gap-2 text-[color:var(--accent)]"><UserCog size={12}/>Credited uploader (dev)</label>
+                <input
+                  className="input text-sm"
+                  value={edit.owner_username || ""}
+                  onChange={(e) => setEdit({ ...edit, owner_username: e.target.value })}
+                  data-testid="media-edit-owner"
+                />
+              </div>
               <FeaturedUserPicker value={edit.featured_usernames} onChange={(v) => setEdit({ ...edit, featured_usernames: v })} />
               {TAG_CATS.map((c) => (
                 <CategoryTagInput

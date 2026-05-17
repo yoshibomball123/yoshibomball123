@@ -60,7 +60,7 @@ export default function Creators() {
           <p className="heading text-2xl">No creators match.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 stagger" data-testid="creators-grid">
+        <div className="auto-grid stagger" data-testid="creators-grid">
           {data.items.map(u => (
             <Link key={u.id} to={`/u/${u.username}`} className="media-card p-0 flex flex-col" data-testid={`creator-card-${u.id}`}>
               <div className="grid grid-cols-3 gap-[2px] aspect-[3/1] bg-[color:var(--surface-hover)]">

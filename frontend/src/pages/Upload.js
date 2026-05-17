@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { UploadCloud, Image as ImageIcon, Video as VideoIcon, BookOpen, Layers, X, GripVertical } from "lucide-react";
+import { UploadCloud, Image as ImageIcon, Video as VideoIcon, BookOpen, Layers, X, GripVertical, UserCog } from "lucide-react";
 import { CategoryTagInput, FeaturedUserPicker, TAG_COLORS } from "@/components/TagCategoryInput";
 
 const MODES = [
@@ -23,9 +23,9 @@ export default function Upload() {
   const [desc, setDesc] = useState("");
   const [tagsArtist, setTagsArtist] = useState([]);
   const [tagsCopyright, setTagsCopyright] = useState([]);
-  const [tagsStar, setTagsStar] = useState([]);
   const [tagsGeneral, setTagsGeneral] = useState([]);
   const [featured, setFeatured] = useState([]);
+  const [uploadAs, setUploadAs] = useState("");
   const [phase, setPhase] = useState("idle");
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState("");
@@ -40,6 +40,8 @@ export default function Upload() {
       </div>
     );
   }
+
+  const isDev = user.role === "dev";
 
   const onPick = (fileList) => {
     const arr = Array.from(fileList || []);
@@ -69,7 +71,6 @@ export default function Upload() {
     });
     return r.data.url;
   };
-
   const waitForPublished = async (id) => {
     for (let i = 0; i < 30; i++) {
       await new Promise((r) => setTimeout(r, 700));
@@ -78,15 +79,14 @@ export default function Upload() {
     }
     return null;
   };
-
   const buildPayload = (extras) => ({
     title: extras.title,
     description: desc,
     tags_artist: tagsArtist,
     tags_copyright: tagsCopyright,
-    tags_star: tagsStar,
     tags_general: tagsGeneral,
     featured_usernames: featured,
+    upload_as_username: isDev && uploadAs ? uploadAs : undefined,
     ...extras,
   });
 
@@ -110,7 +110,6 @@ export default function Upload() {
         setProgress(100); setPhase("done");
         setTimeout(() => navigate(`/m/${created.id}`), 600); return;
       }
-
       if (mode === "comic") {
         setStatusText(`Uploading ${files.length} pages…`);
         const urls = [];
@@ -125,7 +124,6 @@ export default function Upload() {
         setProgress(100); setPhase("done");
         setTimeout(() => navigate(`/m/${created.id}`), 600); return;
       }
-
       const created = [];
       for (let i = 0; i < files.length; i++) {
         setStatusText(`Uploading ${i + 1} of ${files.length}…`);
@@ -140,7 +138,7 @@ export default function Upload() {
       setStatusText(`Awaiting review for ${created.length}…`); setProgress(95);
       await waitForPublished(created[0].id);
       setProgress(100); setPhase("done");
-      setTimeout(() => navigate(`/u/${user.username}`), 600);
+      setTimeout(() => navigate(`/u/${(uploadAs || user.username).replace(/^@/, '')}`), 600);
     } catch (e) {
       const d = e?.response?.data?.detail;
       setErr(typeof d === "string" ? d : "Upload failed"); setPhase("idle");
@@ -152,7 +150,7 @@ export default function Upload() {
       <p className="label">New entry</p>
       <h1 className="heading text-4xl md:text-5xl font-light tracking-tighter mt-2 mb-8">Upload to the archive</h1>
 
-      <div className="grid grid-cols-3 gap-2 mb-8" data-testid="upload-mode-selector">
+      <div className="auto-grid mb-8" data-testid="upload-mode-selector">
         {MODES.map((m) => {
           const Icon = m.icon; const active = mode === m.id;
           return (
@@ -195,9 +193,7 @@ export default function Upload() {
               ) : (
                 <img src={previews[0]} alt="preview" className="max-h-[400px] max-w-full mx-auto object-contain" />
               )}
-              <button type="button" onClick={() => { setFiles([]); setPreviews([]); }} className="btn ghost mt-3 !text-[10px]" data-testid="upload-clear">
-                <X size={12}/> Clear
-              </button>
+              <button type="button" onClick={() => { setFiles([]); setPreviews([]); }} className="btn ghost mt-3 !text-[10px]" data-testid="upload-clear"><X size={12}/> Clear</button>
             </div>
           )}
           {files.length > 0 && mode !== "single" && (
@@ -206,7 +202,7 @@ export default function Upload() {
                 <p className="label !mb-0">{files.length} files · drag to reorder</p>
                 <button type="button" onClick={() => { setFiles([]); setPreviews([]); }} className="btn ghost !text-[10px]" data-testid="upload-clear-all"><X size={12}/> Clear all</button>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+              <div className="auto-grid-sm">
                 {previews.map((src, i) => (
                   <div key={i} draggable onDragStart={onDragStart(i)} onDragOver={onDragOver} onDrop={onDrop(i)}
                     className="relative aspect-square bg-[color:var(--surface)] border border-white/10 group drag-item" data-testid={`upload-preview-${i}`}>
@@ -225,6 +221,20 @@ export default function Upload() {
         </div>
 
         <div className="lg:col-span-5 space-y-5">
+          {isDev && (
+            <div className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4" data-testid="upload-as-block">
+              <label className="label flex items-center gap-2 text-[color:var(--accent)]"><UserCog size={12}/>Upload as (dev simulator)</label>
+              <input
+                className="input text-sm"
+                value={uploadAs}
+                onChange={(e) => setUploadAs(e.target.value)}
+                placeholder="@username — leave blank to upload as yourself"
+                data-testid="upload-as-input"
+              />
+              <p className="text-[10px] mono text-[color:var(--text-muted)] mt-2">User must already exist. Their name will be the credited uploader.</p>
+            </div>
+          )}
+
           <div>
             <label className="label">{mode === "batch" ? "Title prefix (optional)" : "Title"}</label>
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} required={mode !== "batch"} data-testid="upload-title" />
@@ -240,7 +250,6 @@ export default function Upload() {
             <p className="label !text-[color:var(--text-muted)]">Tags · grouped</p>
             <CategoryTagInput label="Artist" color={TAG_COLORS.artist} value={tagsArtist} onChange={setTagsArtist} placeholder="e.g. studio_name" />
             <CategoryTagInput label="Copyright" color={TAG_COLORS.copyright} value={tagsCopyright} onChange={setTagsCopyright} placeholder="e.g. franchise_name" />
-            <CategoryTagInput label="Star" color={TAG_COLORS.star} value={tagsStar} onChange={setTagsStar} placeholder="e.g. character_name" />
             <CategoryTagInput label="General" color={TAG_COLORS.general} value={tagsGeneral} onChange={setTagsGeneral} placeholder="anything else" />
           </div>
 

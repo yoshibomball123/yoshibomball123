@@ -86,7 +86,7 @@ export default function FolderDetail() {
       {items.length === 0 ? (
         <p className="text-[color:var(--text-muted)] text-sm" data-testid="folder-empty">No items yet. Add items from the media page.</p>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" data-testid="folder-items-grid">
+        <div className="auto-grid" data-testid="folder-items-grid">
           {items.map((m, i) => (
             <div
               key={m.id}

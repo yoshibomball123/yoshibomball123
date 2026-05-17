@@ -61,14 +61,28 @@ button, a, [role="button"] { cursor: pointer; }
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 250 250' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
 }
 
+/* Responsive auto-fit grid — single column on mobile, expands automatically */
+.auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 1rem;
+}
+.auto-grid-sm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 0.75rem;
+}
+.auto-grid-lg {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 1.25rem;
+}
+
 /* Masonry */
 .masonry {
-  column-count: 1;
+  column-width: 320px;
   column-gap: 1.25rem;
 }
-@media (min-width: 640px) { .masonry { column-count: 2; } }
-@media (min-width: 1024px) { .masonry { column-count: 3; } }
-@media (min-width: 1280px) { .masonry { column-count: 4; } }
 .masonry > * { break-inside: avoid; margin-bottom: 1.25rem; display: block; }
 
 /* Card hover */

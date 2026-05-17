@@ -48,7 +48,7 @@ export default function Folders() {
       {folders.length === 0 ? (
         <p className="text-[color:var(--text-muted)] text-sm" data-testid="folders-empty">No folders yet.</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 stagger" data-testid="folders-grid">
+          <div className="auto-grid pb-20" data-testid="folders-grid">
           {folders.map(f => (
             <div key={f.id} className="media-card p-0 relative" data-testid={`folder-card-${f.id}`}>
               <Link to={`/folder/${f.id}`} className="block">

@@ -55,7 +55,7 @@ export default function Admin() {
       <h1 className="heading text-5xl tracking-tighter font-light mt-2 mb-10">Atelier · ops</h1>
 
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-12" data-testid="admin-stats">
+        <div className="auto-grid-sm mb-12" data-testid="admin-stats">
           {STATS.map(({ k, icon: Icon, l }) => (
             <div key={k} className="border border-white/10 p-5" data-testid={`admin-stat-${k}`}>
               <Icon size={14} className="text-[color:var(--accent)] mb-3" />
@@ -71,7 +71,7 @@ export default function Admin() {
         {pending.length === 0 ? (
           <p className="text-sm text-[color:var(--text-muted)]" data-testid="admin-pending-empty">Nothing in queue.</p>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div className="auto-grid">
             {pending.map(m => (
               <div key={m.id} className="border border-yellow-500/30 bg-yellow-500/5" data-testid={`admin-pending-${m.id}`}>
                 <Link to={`/m/${m.id}`}>

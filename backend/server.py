@@ -120,16 +120,16 @@ class UserOut(BaseModel):
 class MediaCreate(BaseModel):
     title: str
     description: str = ""
-    tags: List[str] = []  # legacy/flat — combined automatically from categories
+    tags: List[str] = []
     tags_artist: List[str] = []
     tags_copyright: List[str] = []
-    tags_star: List[str] = []
     tags_general: List[str] = []
-    featured_usernames: List[str] = []  # usernames of credited users
-    media_type: str  # "image" | "video" | "comic"
+    featured_usernames: List[str] = []
+    media_type: str
     media_url: str
     thumbnail_url: str = ""
     pages: List[str] = []
+    upload_as_username: Optional[str] = None  # dev-only: credit a different user
 
 
 class MediaUpdate(BaseModel):
@@ -137,9 +137,9 @@ class MediaUpdate(BaseModel):
     description: Optional[str] = None
     tags_artist: Optional[List[str]] = None
     tags_copyright: Optional[List[str]] = None
-    tags_star: Optional[List[str]] = None
     tags_general: Optional[List[str]] = None
     featured_usernames: Optional[List[str]] = None
+    owner_username: Optional[str] = None  # dev-only: reassign uploader
 
 
 class FolderCreate(BaseModel):
@@ -270,15 +270,38 @@ async def _finalize_review(media_id: str):
 @api_router.post("/media")
 async def create_media(data: MediaCreate, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     media_id = str(uuid.uuid4())
-    norm_tags = [t.strip().lower().replace(" ", "_") for t in data.tags if t.strip()]
+    t_artist = _norm_tags(data.tags_artist)
+    t_copy = _norm_tags(data.tags_copyright)
+    t_gen = _norm_tags(data.tags_general) or _norm_tags(data.tags)
+    all_tags = list(dict.fromkeys(t_artist + t_copy + t_gen))
+    if data.media_type == "comic" and "comic" not in all_tags:
+        t_gen = list(dict.fromkeys(t_gen + ["comic"]))
+        all_tags.append("comic")
+    featured = await _resolve_users(data.featured_usernames)
     pages = data.pages if data.media_type == "comic" else []
+
+    owner_id = user["id"]
+    owner_username = user["username"]
+    if data.upload_as_username and user.get("role") == "dev":
+        target = await db.users.find_one(
+            {"username": data.upload_as_username.lower().lstrip("@")},
+            {"_id": 0, "id": 1, "username": 1}
+        )
+        if target:
+            owner_id = target["id"]
+            owner_username = target["username"]
+
     doc = {
         "id": media_id,
-        "owner_id": user["id"],
-        "owner_username": user["username"],
+        "owner_id": owner_id,
+        "owner_username": owner_username,
         "title": data.title,
         "description": data.description,
-        "tags": norm_tags,
+        "tags": all_tags,
+        "tags_artist": t_artist,
+        "tags_copyright": t_copy,
+        "tags_general": t_gen,
+        "featured_users": featured,
         "media_type": data.media_type,
         "media_url": data.media_url,
         "thumbnail_url": data.thumbnail_url or data.media_url,
@@ -292,8 +315,7 @@ async def create_media(data: MediaCreate, background: BackgroundTasks, user: dic
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.media.insert_one(doc)
-    # Increment tag counts
-    for t in norm_tags:
+    for t in all_tags:
         await db.tags.update_one({"name": t}, {"$inc": {"count": 1}, "$setOnInsert": {"name": t}}, upsert=True)
     background.add_task(_finalize_review, media_id)
     doc.pop("_id", None)
@@ -380,7 +402,7 @@ async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(ge
         if k in payload:
             updates[k] = payload[k]
     cat_changed = False
-    for cat in ("tags_artist", "tags_copyright", "tags_star", "tags_general"):
+    for cat in ("tags_artist", "tags_copyright", "tags_general"):
         if cat in payload:
             updates[cat] = _norm_tags(payload[cat])
             cat_changed = True
@@ -388,7 +410,6 @@ async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(ge
         combined = list(dict.fromkeys(
             updates.get("tags_artist", m.get("tags_artist", [])) +
             updates.get("tags_copyright", m.get("tags_copyright", [])) +
-            updates.get("tags_star", m.get("tags_star", [])) +
             updates.get("tags_general", m.get("tags_general", []))
         ))
         updates["tags"] = combined
@@ -396,6 +417,14 @@ async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(ge
             await db.tags.update_one({"name": t}, {"$inc": {"count": 0}, "$setOnInsert": {"name": t, "count": 1}}, upsert=True)
     if "featured_usernames" in payload:
         updates["featured_users"] = await _resolve_users(payload["featured_usernames"])
+    if "owner_username" in payload and user.get("role") == "dev":
+        target = await db.users.find_one(
+            {"username": payload["owner_username"].lower().lstrip("@")},
+            {"_id": 0, "id": 1, "username": 1}
+        )
+        if target:
+            updates["owner_id"] = target["id"]
+            updates["owner_username"] = target["username"]
     if updates:
         await db.media.update_one({"id": media_id}, {"$set": updates})
     out = await db.media.find_one({"id": media_id}, {"_id": 0})

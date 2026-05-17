@@ -69,6 +69,7 @@ export default function Profile() {
   if (!profile) return <div className="p-10 mono text-[color:var(--text-muted)]" data-testid="profile-loading">loading…</div>;
 
   const isMe = user?.id === profile.id;
+  const canEdit = user?.role === "dev";
   const hasStory = activeStories.length > 0;
 
   const follow = async () => { await api.post(`/users/${profile.id}/follow`); await loadProfile(); };
@@ -117,7 +118,7 @@ export default function Profile() {
           <img src={(editing ? edit.banner_url : profile.banner_url)} alt="" className="w-full h-full object-cover" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[color:var(--bg)] via-transparent to-transparent" />
-        {editing && (
+        {editing && canEdit && (
           <>
             <button type="button" onClick={() => bannerRef.current?.click()} className="absolute top-4 right-4 btn primary !text-[10px]" data-testid="profile-change-banner">
               <Camera size={12}/>Change banner
@@ -145,7 +146,7 @@ export default function Profile() {
                 )}
               </div>
             </button>
-            {editing && (
+            {editing && canEdit && (
               <>
                 <button type="button" onClick={() => avatarRef.current?.click()} className="absolute bottom-2 left-2 btn primary !text-[10px]" data-testid="profile-change-avatar">
                   <Camera size={12}/>Avatar
@@ -153,7 +154,7 @@ export default function Profile() {
                 <input ref={avatarRef} type="file" accept="image/*" hidden onChange={pickAvatar} />
               </>
             )}
-            {isMe && !editing && (
+            {isMe && !editing && canEdit && (
               <>
                 <button type="button" onClick={() => storyRef.current?.click()} className="absolute bottom-2 left-2 btn !text-[10px]" data-testid="profile-add-story">
                   <UploadIcon size={12}/>{hasStory ? 'Add story' : 'Post a story'}
@@ -185,7 +186,7 @@ export default function Profile() {
             </div>
 
             <div className="mt-6 flex gap-2">
-              {isMe ? (
+              {canEdit ? (
                 editing ? (
                   <>
                     <button onClick={saveProfile} className="btn primary" data-testid="profile-save">Save</button>
@@ -194,11 +195,12 @@ export default function Profile() {
                 ) : (
                   <button onClick={() => setEditing(true)} className="btn" data-testid="profile-edit-btn"><Edit3 size={14}/>Edit profile</button>
                 )
-              ) : user ? (
+              ) : null}
+              {user && !isMe && (
                 <button onClick={follow} className={`btn ${profile.is_following ? '' : 'primary'}`} data-testid="profile-follow-btn">
                   {profile.is_following ? "Following" : "Follow"}
                 </button>
-              ) : null}
+              )}
             </div>
           </div>
         </header>
@@ -238,7 +240,7 @@ export default function Profile() {
           folders.length === 0 ? (
             <p className="text-[color:var(--text-muted)] text-sm pb-20" data-testid="profile-folders-empty">No folders yet.</p>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pb-20" data-testid="profile-folders-grid">
+          <div className="auto-grid pb-20" data-testid="profile-folders-grid">
               {folders.map((f) => (
                 <Link key={f.id} to={`/folder/${f.id}`} className="media-card p-4 aspect-video flex items-end" data-testid={`profile-folder-${f.id}`}>
                   <div>
