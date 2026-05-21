@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUploads } from "@/contexts/UploadContext";
-import { UploadCloud, Image as ImageIcon, Video as VideoIcon, BookOpen, Layers, X, GripVertical, UserCog, Save, Trash2 } from "lucide-react";
+import { UploadCloud, Image as ImageIcon, Video as VideoIcon, BookOpen, Layers, X, GripVertical, Save, Trash2 } from "lucide-react";
 import { CategoryTagInput, FeaturedUserPicker, TAG_COLORS } from "@/components/TagCategoryInput";
 
 const MODES = [
@@ -11,17 +11,17 @@ const MODES = [
   { id: "comic", label: "Comic", icon: BookOpen, desc: "Multiple pages, one work" },
 ];
 
-const DRAFT_KEY = "atelier_upload_draft_v1";
+const DRAFT_KEY = "atelier_upload_draft_v2";
 
 const blankDraft = {
   mode: "single",
   title: "",
   desc: "",
   tagsArtist: [],
+  tagsStudio: [],
   tagsCopyright: [],
   tagsGeneral: [],
   featured: [],
-  uploadAs: "",
 };
 
 export default function Upload() {
@@ -37,7 +37,6 @@ export default function Upload() {
   const [err, setErr] = useState("");
   const dragIdx = useRef(null);
 
-  // Load draft on mount
   useEffect(() => {
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
@@ -45,8 +44,6 @@ export default function Upload() {
     } catch {}
     setDraftLoaded(true);
   }, []);
-
-  // Save draft on change (after initial load)
   useEffect(() => {
     if (!draftLoaded) return;
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch {}
@@ -96,23 +93,14 @@ export default function Upload() {
       title: draft.title,
       description: draft.desc,
       tags_artist: draft.tagsArtist,
+      tags_studio: draft.tagsStudio,
       tags_copyright: draft.tagsCopyright,
       tags_general: draft.tagsGeneral,
       featured_usernames: draft.featured,
-      upload_as_username: isDev && draft.uploadAs ? draft.uploadAs : undefined,
     };
 
-    // Fire and forget — upload continues in background context
-    startUpload({
-      files: [...files],
-      mode: draft.mode,
-      payloadBase,
-      onComplete: () => {},
-    });
-
-    // Clear the draft + form immediately; user can do something else now
+    startUpload({ files: [...files], mode: draft.mode, payloadBase });
     clearDraft();
-    // Navigate away so user can browse while it finishes
     navigate("/");
   };
 
@@ -123,7 +111,7 @@ export default function Upload() {
           <p className="label">New entry</p>
           <h1 className="heading text-4xl md:text-5xl font-light tracking-tighter mt-2">Upload to the archive</h1>
         </div>
-        <button type="button" onClick={clearDraft} className="btn ghost !text-[10px]" data-testid="upload-clear-draft" title="Discard saved draft">
+        <button type="button" onClick={clearDraft} className="btn ghost !text-[10px]" data-testid="upload-clear-draft">
           <Trash2 size={11}/>Discard draft
         </button>
       </div>
@@ -202,14 +190,6 @@ export default function Upload() {
         </div>
 
         <div className="lg:col-span-5 space-y-5">
-          {isDev && (
-            <div className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4" data-testid="upload-as-block">
-              <label className="label flex items-center"><UserCog size={12} className="mr-3 text-[color:var(--accent)]"/>Upload as (dev simulator)</label>
-              <input className="input text-sm" value={draft.uploadAs} onChange={(e) => update({ uploadAs: e.target.value })} placeholder="@username — leave blank to upload as yourself" data-testid="upload-as-input" />
-              <p className="text-[10px] mono text-[color:var(--text-muted)] mt-2">User must already exist. Their name will be the credited uploader.</p>
-            </div>
-          )}
-
           <div>
             <label className="label">{draft.mode === "batch" ? "Title prefix (optional)" : "Title"}</label>
             <input className="input" value={draft.title} onChange={(e) => update({ title: e.target.value })} required={draft.mode !== "batch"} data-testid="upload-title" />
@@ -219,12 +199,20 @@ export default function Upload() {
             <textarea className="input min-h-[80px]" value={draft.desc} onChange={(e) => update({ desc: e.target.value })} data-testid="upload-description" />
           </div>
 
-          <FeaturedUserPicker value={draft.featured} onChange={(v) => update({ featured: v })} />
+          <div>
+            <FeaturedUserPicker value={draft.featured} onChange={(v) => update({ featured: v })} />
+            {isDev && (
+              <p className="text-[10px] mono text-[color:var(--accent)] mt-2">
+                Dev: first person in this list becomes the credited uploader.
+              </p>
+            )}
+          </div>
 
           <div className="border-t border-white/10 pt-4 space-y-4">
             <p className="label !text-[color:var(--text-muted)]">Tags · grouped</p>
-            <CategoryTagInput label="Artist" color={TAG_COLORS.artist} value={draft.tagsArtist} onChange={(v) => update({ tagsArtist: v })} placeholder="e.g. studio_name" />
-            <CategoryTagInput label="Copyright" color={TAG_COLORS.copyright} value={draft.tagsCopyright} onChange={(v) => update({ tagsCopyright: v })} placeholder="e.g. franchise_name" />
+            <CategoryTagInput label="Artist" color={TAG_COLORS.artist} value={draft.tagsArtist} onChange={(v) => update({ tagsArtist: v })} placeholder="text-only artist name" />
+            <CategoryTagInput label="Studio" color={TAG_COLORS.studio} value={draft.tagsStudio} onChange={(v) => update({ tagsStudio: v })} placeholder="company / studio behind it" />
+            <CategoryTagInput label="Copyright" color={TAG_COLORS.copyright} value={draft.tagsCopyright} onChange={(v) => update({ tagsCopyright: v })} placeholder="franchise / IP" />
             <CategoryTagInput label="General" color={TAG_COLORS.general} value={draft.tagsGeneral} onChange={(v) => update({ tagsGeneral: v })} placeholder="anything else" />
           </div>
 

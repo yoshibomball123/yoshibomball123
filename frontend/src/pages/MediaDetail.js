@@ -10,6 +10,7 @@ import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X, UserCog } fr
 
 const TAG_CATS = [
   { key: "tags_artist", label: "Artist", color: TAG_COLORS.artist },
+  { key: "tags_studio", label: "Studio", color: TAG_COLORS.studio },
   { key: "tags_copyright", label: "Copyright", color: TAG_COLORS.copyright },
   { key: "tags_general", label: "General", color: TAG_COLORS.general },
 ];
@@ -61,6 +62,7 @@ export default function MediaDetail() {
       title: m.title,
       description: m.description,
       tags_artist: m.tags_artist || [],
+      tags_studio: m.tags_studio || [],
       tags_copyright: m.tags_copyright || [],
       tags_general: m.tags_general || [],
       featured_usernames: (m.featured_users || []).map((u) => u.username),
@@ -168,11 +170,11 @@ export default function MediaDetail() {
                 const list = m[c.key] || [];
                 if (list.length === 0) return null;
                 return (
-                  <div key={c.key} className="flex items-center gap-3">
+                  <div key={c.key} className="flex items-center gap-3 flex-wrap">
                     <span className="label !mb-0 w-20" style={{ color: c.color }}>{c.label}</span>
                     <div className="flex flex-wrap gap-1.5">
                       {list.map((t) => (
-                        <Link key={t} to={`/search?q=${encodeURIComponent(t)}`} className="tag-chip" style={{ borderColor: c.color, color: c.color }}>
+                        <Link key={t} to={c.key === "tags_studio" ? `/studio/${t}` : `/search?q=${encodeURIComponent(t)}`} className="tag-chip" style={{ borderColor: c.color, color: c.color }}>
                           {t}
                         </Link>
                       ))}

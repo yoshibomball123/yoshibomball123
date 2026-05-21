@@ -18,6 +18,7 @@ import Admin from "@/pages/Admin";
 import Apply from "@/pages/Apply";
 import Account from "@/pages/Account";
 import Liked from "@/pages/Liked";
+import StudioPage from "@/pages/StudioPage";
 import { Toaster } from "sonner";
 
 function NotFound() {
@@ -62,6 +63,7 @@ export default function App() {
               <Route path="/apply" element={<Apply />} />
               <Route path="/account" element={<Account />} />
               <Route path="/liked" element={<Liked />} />
+              <Route path="/studio/:slug" element={<StudioPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
             <UploadOverlay />

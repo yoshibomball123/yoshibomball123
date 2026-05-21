@@ -123,6 +123,7 @@ export function FeaturedUserPicker({ value, onChange }) {
 
 export const TAG_COLORS = {
   artist: "#f472b6",     // pink
+  studio: "#60a5fa",     // sky blue
   copyright: "#a78bfa",  // violet
   star: "#34d399",       // green
   general: "#e5e5e5",    // off-white

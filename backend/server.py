@@ -122,6 +122,7 @@ class MediaCreate(BaseModel):
     description: str = ""
     tags: List[str] = []
     tags_artist: List[str] = []
+    tags_studio: List[str] = []
     tags_copyright: List[str] = []
     tags_general: List[str] = []
     featured_usernames: List[str] = []
@@ -129,17 +130,18 @@ class MediaCreate(BaseModel):
     media_url: str
     thumbnail_url: str = ""
     pages: List[str] = []
-    upload_as_username: Optional[str] = None  # dev-only: credit a different user
+    upload_as_username: Optional[str] = None  # legacy/dev override
 
 
 class MediaUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     tags_artist: Optional[List[str]] = None
+    tags_studio: Optional[List[str]] = None
     tags_copyright: Optional[List[str]] = None
     tags_general: Optional[List[str]] = None
     featured_usernames: Optional[List[str]] = None
-    owner_username: Optional[str] = None  # dev-only: reassign uploader
+    owner_username: Optional[str] = None
 
 
 class FolderCreate(BaseModel):
@@ -430,13 +432,14 @@ async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(ge
         if k in payload:
             updates[k] = payload[k]
     cat_changed = False
-    for cat in ("tags_artist", "tags_copyright", "tags_general"):
+    for cat in ("tags_artist", "tags_studio", "tags_copyright", "tags_general"):
         if cat in payload:
             updates[cat] = _norm_tags(payload[cat])
             cat_changed = True
     if cat_changed:
         combined = list(dict.fromkeys(
             updates.get("tags_artist", m.get("tags_artist", [])) +
+            updates.get("tags_studio", m.get("tags_studio", [])) +
             updates.get("tags_copyright", m.get("tags_copyright", [])) +
             updates.get("tags_general", m.get("tags_general", []))
         ))
@@ -598,6 +601,46 @@ async def list_comments(media_id: str):
     cur = db.comments.find({"media_id": media_id}, {"_id": 0}).sort("created_at", -1)
     items = await cur.to_list(500)
     return items
+
+# ---------- Studios ----------
+@api_router.get("/studios")
+async def list_studios(q: str = ""):
+    filt = {}
+    if q:
+        filt = {"$or": [{"slug": {"$regex": f"^{q.lower()}"}}, {"name": {"$regex": q, "$options": "i"}}]}
+    cur = db.studios.find(filt, {"_id": 0}).sort("name", 1)
+    return await cur.to_list(200)
+
+
+@api_router.get("/studios/{slug}")
+async def get_studio(slug: str):
+    s = await db.studios.find_one({"slug": slug.lower()}, {"_id": 0})
+    if not s:
+        # auto-create stub if the slug exists as a tag on media
+        count = await db.media.count_documents({"tags_studio": slug.lower(), "status": "published"})
+        if count == 0:
+            raise HTTPException(404, "Not found")
+        s = {"slug": slug.lower(), "name": slug.lower().replace("_", " ").title(), "description": "", "banner_url": "", "avatar_url": ""}
+    s["media_count"] = await db.media.count_documents({"tags_studio": s["slug"], "status": "published"})
+    return s
+
+
+@api_router.post("/admin/studios")
+async def upsert_studio(payload: dict, user: dict = Depends(require_dev)):
+    slug = (payload or {}).get("slug", "").strip().lower().replace(" ", "_")
+    if not slug:
+        raise HTTPException(400, "Slug required")
+    doc = {
+        "slug": slug,
+        "name": (payload or {}).get("name", slug.replace("_", " ").title()),
+        "description": (payload or {}).get("description", ""),
+        "banner_url": (payload or {}).get("banner_url", ""),
+        "avatar_url": (payload or {}).get("avatar_url", ""),
+    }
+    await db.studios.update_one({"slug": slug}, {"$set": doc}, upsert=True)
+    out = await db.studios.find_one({"slug": slug}, {"_id": 0})
+    return out
+
 
 # ---------- Creator applications ----------
 @api_router.post("/applications")
