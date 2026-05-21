@@ -72,8 +72,11 @@ export function FeaturedUserPicker({ value, onChange }) {
     <div data-testid="featured-picker">
       <label className="label flex items-center">
         <span className="inline-block w-2.5 h-2.5 rounded-full bg-[color:var(--accent)] shrink-0 mr-3" />
-        Featured users (credited stars)
+        Featured / credited
       </label>
+      <p className="text-[10px] mono text-[color:var(--text-muted)] mb-2">
+        Existing @accounts get clickable cards. Any other name is added as a text-only credit.
+      </p>
       <div className="relative">
         <div className="flex gap-2">
           <input

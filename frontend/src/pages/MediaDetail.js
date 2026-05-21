@@ -148,17 +148,28 @@ export default function MediaDetail() {
             <div className="mt-6" data-testid="media-featured">
               <p className="label mb-2">Featured</p>
               <div className="flex flex-wrap gap-2">
-                {m.featured_users.map((u) => (
-                  <Link key={u.id} to={`/u/${u.username}`} className="flex items-center gap-2 border border-white/10 hover:border-white/30 px-3 py-2 transition" data-testid={`media-featured-${u.username}`}>
-                    <div className="w-8 h-8 bg-[color:var(--surface-hover)] flex items-center justify-center text-xs">
-                      {u.avatar_url ? <img src={u.avatar_url} alt="" className="w-full h-full object-cover" /> : u.username[0]?.toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="text-sm">{u.display_name}</p>
-                      <p className="mono text-[10px] text-[color:var(--text-muted)]">@{u.username}</p>
-                    </div>
-                  </Link>
-                ))}
+                {m.featured_users.map((u, i) => {
+                  if (u.type === "text" || !u.id) {
+                    return (
+                      <span key={`text-${i}-${u.name}`} className="flex items-center gap-2 border border-white/10 px-3 py-2 text-sm text-[color:var(--text-muted)]" data-testid={`media-featured-text-${u.name}`}>
+                        <span className="w-2 h-2 rounded-full bg-[color:var(--text-muted)]/40 shrink-0" />
+                        {u.name}
+                        <span className="mono text-[9px] opacity-60">credit</span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <Link key={u.id} to={`/u/${u.username}`} className="flex items-center gap-2 border border-white/10 hover:border-white/30 px-3 py-2 transition" data-testid={`media-featured-${u.username}`}>
+                      <div className="w-8 h-8 bg-[color:var(--surface-hover)] flex items-center justify-center text-xs">
+                        {u.avatar_url ? <img src={u.avatar_url} alt="" className="w-full h-full object-cover" /> : u.username[0]?.toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm">{u.display_name}</p>
+                        <p className="mono text-[10px] text-[color:var(--text-muted)]">@{u.username}</p>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           )}

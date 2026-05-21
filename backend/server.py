@@ -285,16 +285,26 @@ def _norm_tags(lst):
 
 
 async def _resolve_users(usernames):
+    """Resolve a list of @handles into a mixed list:
+    - existing accounts → {type: "account", id, username, display_name, avatar_url}
+    - unknown names → {type: "text", name, id: None} (text-only credit, no profile link)
+    """
     if not usernames:
         return []
-    unames = [u.strip().lower().lstrip("@") for u in usernames if u and str(u).strip()]
-    if not unames:
-        return []
-    cur = db.users.find(
-        {"username": {"$in": unames}},
-        {"_id": 0, "id": 1, "username": 1, "display_name": 1, "avatar_url": 1},
-    )
-    return await cur.to_list(100)
+    out = []
+    for raw in usernames:
+        if not raw or not str(raw).strip():
+            continue
+        clean = str(raw).strip().lstrip("@")
+        u = await db.users.find_one(
+            {"username": clean.lower()},
+            {"_id": 0, "id": 1, "username": 1, "display_name": 1, "avatar_url": 1},
+        )
+        if u:
+            out.append({"type": "account", **u})
+        else:
+            out.append({"type": "text", "name": clean, "id": None})
+    return out
 
 
 @api_router.post("/media")
@@ -312,14 +322,19 @@ async def create_media(data: MediaCreate, background: BackgroundTasks, user: dic
 
     owner_id = user["id"]
     owner_username = user["username"]
-    if data.upload_as_username and user.get("role") == "dev":
-        target = await db.users.find_one(
-            {"username": data.upload_as_username.lower().lstrip("@")},
-            {"_id": 0, "id": 1, "username": 1}
-        )
-        if target:
-            owner_id = target["id"]
-            owner_username = target["username"]
+    if user.get("role") == "dev":
+        first_account = next((f for f in featured if f.get("type") == "account"), None)
+        if first_account:
+            owner_id = first_account["id"]
+            owner_username = first_account["username"]
+        elif data.upload_as_username:
+            target = await db.users.find_one(
+                {"username": data.upload_as_username.lower().strip().lstrip("@")},
+                {"_id": 0, "id": 1, "username": 1}
+            )
+            if target:
+                owner_id = target["id"]
+                owner_username = target["username"]
 
     doc = {
         "id": media_id,
