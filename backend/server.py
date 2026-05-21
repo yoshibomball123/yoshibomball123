@@ -441,8 +441,6 @@ async def update_media(media_id: str, data: MediaUpdate, user: dict = Depends(ge
             updates.get("tags_general", m.get("tags_general", []))
         ))
         updates["tags"] = combined
-        for t in combined:
-            await db.tags.update_one({"name": t}, {"$inc": {"count": 0}, "$setOnInsert": {"name": t, "count": 1}}, upsert=True)
     if "featured_usernames" in payload:
         updates["featured_users"] = await _resolve_users(payload["featured_usernames"])
     if "owner_username" in payload and user.get("role") == "dev":
@@ -821,11 +819,20 @@ async def list_creators(q: str = "", sort: str = "popular", page: int = 1, page_
 # ---------- Tags ----------
 @api_router.get("/tags")
 async def list_tags(q: str = "", limit: int = 50):
-    filt = {}
+    """Compute tag counts live from published media — always accurate, no stale entries."""
+    match_stage = {"status": "published"}
+    pipeline = [
+        {"$match": match_stage},
+        {"$unwind": "$tags"},
+        {"$group": {"_id": "$tags", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": int(limit)},
+        {"$project": {"_id": 0, "name": "$_id", "count": 1}},
+    ]
     if q:
-        filt["name"] = {"$regex": f"^{q.lower()}"}
-    cur = db.tags.find(filt, {"_id": 0}).sort("count", -1).limit(limit)
-    return await cur.to_list(limit)
+        pipeline.insert(3, {"$match": {"_id": {"$regex": f"^{q.lower()}"}}})
+    cur = db.media.aggregate(pipeline)
+    return await cur.to_list(int(limit))
 
 
 # ---------- Feed (recommendation) ----------
@@ -975,7 +982,15 @@ async def on_startup():
     await db.follows.create_index([("follower_id", 1), ("following_id", 1)], unique=True)
     await db.likes.create_index([("user_id", 1), ("media_id", 1)], unique=True)
     await db.ratings.create_index([("user_id", 1), ("media_id", 1)], unique=True)
-    await db.tags.create_index("name", unique=True)
+    # Auto-publish any media stuck in pending (in case the background task was interrupted)
+    await db.media.update_many({"status": "pending"}, {"$set": {"status": "published"}})
+
+    # Drop the stale standalone tags collection — counts are now computed live from media
+    try:
+        await db.tags.drop()
+    except Exception:
+        pass
+
     # seed dev account
     admin_email = os.environ.get("ADMIN_EMAIL", "dev@platform.local").lower()
     admin_pw = os.environ.get("ADMIN_PASSWORD", "dev12345")
