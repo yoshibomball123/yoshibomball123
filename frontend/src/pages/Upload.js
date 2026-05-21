@@ -1,8 +1,8 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { UploadCloud, Image as ImageIcon, Video as VideoIcon, BookOpen, Layers, X, GripVertical, UserCog } from "lucide-react";
+import { useUploads } from "@/contexts/UploadContext";
+import { UploadCloud, Image as ImageIcon, Video as VideoIcon, BookOpen, Layers, X, GripVertical, UserCog, Save, Trash2 } from "lucide-react";
 import { CategoryTagInput, FeaturedUserPicker, TAG_COLORS } from "@/components/TagCategoryInput";
 
 const MODES = [
@@ -11,26 +11,49 @@ const MODES = [
   { id: "comic", label: "Comic", icon: BookOpen, desc: "Multiple pages, one work" },
 ];
 
+const DRAFT_KEY = "atelier_upload_draft_v1";
+
+const blankDraft = {
+  mode: "single",
+  title: "",
+  desc: "",
+  tagsArtist: [],
+  tagsCopyright: [],
+  tagsGeneral: [],
+  featured: [],
+  uploadAs: "",
+};
+
 export default function Upload() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { startUpload } = useUploads();
   const fileRef = useRef(null);
 
-  const [mode, setMode] = useState("single");
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [draft, setDraft] = useState(blankDraft);
   const [files, setFiles] = useState([]);
   const [previews, setPreviews] = useState([]);
-  const [title, setTitle] = useState("");
-  const [desc, setDesc] = useState("");
-  const [tagsArtist, setTagsArtist] = useState([]);
-  const [tagsCopyright, setTagsCopyright] = useState([]);
-  const [tagsGeneral, setTagsGeneral] = useState([]);
-  const [featured, setFeatured] = useState([]);
-  const [uploadAs, setUploadAs] = useState("");
-  const [phase, setPhase] = useState("idle");
-  const [progress, setProgress] = useState(0);
-  const [statusText, setStatusText] = useState("");
   const [err, setErr] = useState("");
   const dragIdx = useRef(null);
+
+  // Load draft on mount
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) setDraft({ ...blankDraft, ...JSON.parse(raw) });
+    } catch {}
+    setDraftLoaded(true);
+  }, []);
+
+  // Save draft on change (after initial load)
+  useEffect(() => {
+    if (!draftLoaded) return;
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch {}
+  }, [draft, draftLoaded]);
+
+  const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
+  const clearDraft = () => { setDraft(blankDraft); setFiles([]); setPreviews([]); localStorage.removeItem(DRAFT_KEY); };
 
   if (!user) {
     return (
@@ -46,7 +69,7 @@ export default function Upload() {
   const onPick = (fileList) => {
     const arr = Array.from(fileList || []);
     if (arr.length === 0) return;
-    if (mode === "single") { setFiles([arr[0]]); setPreviews([URL.createObjectURL(arr[0])]); }
+    if (draft.mode === "single") { setFiles([arr[0]]); setPreviews([URL.createObjectURL(arr[0])]); }
     else { setFiles((p) => [...p, ...arr]); setPreviews((p) => [...p, ...arr.map((f) => URL.createObjectURL(f))]); }
   };
   const removeAt = (i) => { setFiles((f) => f.filter((_, idx) => idx !== i)); setPreviews((p) => p.filter((_, idx) => idx !== i)); };
@@ -62,99 +85,57 @@ export default function Upload() {
     setFiles(nf); setPreviews(np);
   };
 
-  const uploadOne = async (file, onProg) => {
-    const fd = new FormData();
-    fd.append("file", file);
-    const r = await api.post("/uploads/file", fd, {
-      headers: { "Content-Type": "multipart/form-data" },
-      onUploadProgress: onProg,
-    });
-    return r.data.url;
-  };
-  const waitForPublished = async (id) => {
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 700));
-      const { data: m } = await api.get(`/media/${id}`);
-      if (m.status === "published") return m;
-    }
-    return null;
-  };
-  const buildPayload = (extras) => ({
-    title: extras.title,
-    description: desc,
-    tags_artist: tagsArtist,
-    tags_copyright: tagsCopyright,
-    tags_general: tagsGeneral,
-    featured_usernames: featured,
-    upload_as_username: isDev && uploadAs ? uploadAs : undefined,
-    ...extras,
-  });
-
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
     if (files.length === 0) return setErr("Pick at least one file");
-    if (!title.trim() && mode !== "batch") return setErr("Title is required");
-    if (mode === "comic" && files.length < 2) return setErr("Comics need 2+ pages");
+    if (!draft.title.trim() && draft.mode !== "batch") return setErr("Title is required");
+    if (draft.mode === "comic" && files.length < 2) return setErr("Comics need 2+ pages");
 
-    try {
-      setPhase("uploading"); setProgress(0);
+    const payloadBase = {
+      title: draft.title,
+      description: draft.desc,
+      tags_artist: draft.tagsArtist,
+      tags_copyright: draft.tagsCopyright,
+      tags_general: draft.tagsGeneral,
+      featured_usernames: draft.featured,
+      upload_as_username: isDev && draft.uploadAs ? draft.uploadAs : undefined,
+    };
 
-      if (mode === "single") {
-        setStatusText("Uploading file…");
-        const url = await uploadOne(files[0], (e) => setProgress(Math.round((e.loaded * 70) / (e.total || 1))));
-        setStatusText("Awaiting review…"); setProgress(80);
-        const type = files[0].type.startsWith("video") ? "video" : "image";
-        const { data: created } = await api.post("/media", buildPayload({ title, media_type: type, media_url: url, thumbnail_url: url }));
-        await waitForPublished(created.id);
-        setProgress(100); setPhase("done");
-        setTimeout(() => navigate(`/m/${created.id}`), 600); return;
-      }
-      if (mode === "comic") {
-        setStatusText(`Uploading ${files.length} pages…`);
-        const urls = [];
-        for (let i = 0; i < files.length; i++) {
-          const url = await uploadOne(files[i]);
-          urls.push(url);
-          setProgress(Math.round(((i + 1) / files.length) * 70));
-        }
-        setStatusText("Awaiting review…"); setProgress(80);
-        const { data: created } = await api.post("/media", buildPayload({ title, media_type: "comic", media_url: urls[0], thumbnail_url: urls[0], pages: urls }));
-        await waitForPublished(created.id);
-        setProgress(100); setPhase("done");
-        setTimeout(() => navigate(`/m/${created.id}`), 600); return;
-      }
-      const created = [];
-      for (let i = 0; i < files.length; i++) {
-        setStatusText(`Uploading ${i + 1} of ${files.length}…`);
-        const url = await uploadOne(files[i]);
-        const type = files[i].type.startsWith("video") ? "video" : "image";
-        const baseTitle = title.trim() || files[i].name.replace(/\.[^.]+$/, "");
-        const itemTitle = files.length > 1 && title.trim() ? `${baseTitle} · ${i + 1}` : baseTitle;
-        const { data: m } = await api.post("/media", buildPayload({ title: itemTitle, media_type: type, media_url: url, thumbnail_url: url }));
-        created.push(m);
-        setProgress(Math.round(((i + 1) / files.length) * 85));
-      }
-      setStatusText(`Awaiting review for ${created.length}…`); setProgress(95);
-      await waitForPublished(created[0].id);
-      setProgress(100); setPhase("done");
-      setTimeout(() => navigate(`/u/${(uploadAs || user.username).replace(/^@/, '')}`), 600);
-    } catch (e) {
-      const d = e?.response?.data?.detail;
-      setErr(typeof d === "string" ? d : "Upload failed"); setPhase("idle");
-    }
+    // Fire and forget — upload continues in background context
+    startUpload({
+      files: [...files],
+      mode: draft.mode,
+      payloadBase,
+      onComplete: () => {},
+    });
+
+    // Clear the draft + form immediately; user can do something else now
+    clearDraft();
+    // Navigate away so user can browse while it finishes
+    navigate("/");
   };
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-12 fade-up" data-testid="upload-page">
-      <p className="label">New entry</p>
-      <h1 className="heading text-4xl md:text-5xl font-light tracking-tighter mt-2 mb-8">Upload to the archive</h1>
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
+        <div>
+          <p className="label">New entry</p>
+          <h1 className="heading text-4xl md:text-5xl font-light tracking-tighter mt-2">Upload to the archive</h1>
+        </div>
+        <button type="button" onClick={clearDraft} className="btn ghost !text-[10px]" data-testid="upload-clear-draft" title="Discard saved draft">
+          <Trash2 size={11}/>Discard draft
+        </button>
+      </div>
+      <p className="text-[10px] mono text-[color:var(--text-muted)] mb-8 flex items-center gap-2">
+        <Save size={11}/>Draft auto-saves as you type · leave and come back anytime
+      </p>
 
       <div className="auto-grid mb-8" data-testid="upload-mode-selector">
         {MODES.map((m) => {
-          const Icon = m.icon; const active = mode === m.id;
+          const Icon = m.icon; const active = draft.mode === m.id;
           return (
-            <button key={m.id} type="button" onClick={() => { setMode(m.id); setFiles([]); setPreviews([]); }}
+            <button key={m.id} type="button" onClick={() => { update({ mode: m.id }); setFiles([]); setPreviews([]); }}
               className={`p-5 border text-left transition-all ${active ? 'border-white bg-white/5' : 'border-white/10 hover:border-white/25'}`}
               data-testid={`upload-mode-${m.id}`}>
               <Icon size={18} className={active ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-muted)]'} />
@@ -167,7 +148,7 @@ export default function Upload() {
 
       <form onSubmit={submit} className="grid lg:grid-cols-12 gap-8">
         <div className="lg:col-span-7">
-          {(mode === "single" && files.length === 0) || mode !== "single" ? (
+          {(draft.mode === "single" && files.length === 0) || draft.mode !== "single" ? (
             <div
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -177,16 +158,16 @@ export default function Upload() {
             >
               <UploadCloud size={36} className="text-[color:var(--text-muted)] mb-3" />
               <p className="heading text-lg mb-1">
-                {mode === "single" ? "Drop file here" : mode === "comic" ? "Drop comic pages here (in order)" : "Drop multiple files here"}
+                {draft.mode === "single" ? "Drop file here" : draft.mode === "comic" ? "Drop comic pages here (in order)" : "Drop multiple files here"}
               </p>
               <p className="text-[10px] text-[color:var(--text-muted)] mono">
-                {mode === "single" ? "image or video" : "select multiple · drag to reorder"}
+                {draft.mode === "single" ? "image or video" : "select multiple · drag to reorder"}
               </p>
-              <input ref={fileRef} type="file" accept={mode === "single" ? "image/*,video/*" : "image/*"} multiple={mode !== "single"} hidden onChange={(e) => onPick(e.target.files)} data-testid="upload-file-input" />
+              <input ref={fileRef} type="file" accept={draft.mode === "single" ? "image/*,video/*" : "image/*"} multiple={draft.mode !== "single"} hidden onChange={(e) => onPick(e.target.files)} data-testid="upload-file-input" />
             </div>
           ) : null}
 
-          {files.length > 0 && mode === "single" && (
+          {files.length > 0 && draft.mode === "single" && (
             <div className="border border-white/10 p-3" data-testid="upload-preview-single">
               {files[0].type.startsWith("video") ? (
                 <video src={previews[0]} className="max-h-[400px] max-w-full mx-auto" controls />
@@ -196,7 +177,7 @@ export default function Upload() {
               <button type="button" onClick={() => { setFiles([]); setPreviews([]); }} className="btn ghost mt-3 !text-[10px]" data-testid="upload-clear"><X size={12}/> Clear</button>
             </div>
           )}
-          {files.length > 0 && mode !== "single" && (
+          {files.length > 0 && draft.mode !== "single" && (
             <div className="mt-4" data-testid="upload-preview-grid">
               <div className="flex items-center justify-between mb-3">
                 <p className="label !mb-0">{files.length} files · drag to reorder</p>
@@ -207,7 +188,7 @@ export default function Upload() {
                   <div key={i} draggable onDragStart={onDragStart(i)} onDragOver={onDragOver} onDrop={onDrop(i)}
                     className="relative aspect-square bg-[color:var(--surface)] border border-white/10 group drag-item" data-testid={`upload-preview-${i}`}>
                     <img src={src} alt="" className="w-full h-full object-cover" />
-                    {mode === "comic" && <span className="absolute top-1 left-1 bg-black/70 backdrop-blur text-[10px] mono px-1.5 py-0.5">{i + 1}</span>}
+                    {draft.mode === "comic" && <span className="absolute top-1 left-1 bg-black/70 backdrop-blur text-[10px] mono px-1.5 py-0.5">{i + 1}</span>}
                     <button type="button" onClick={() => removeAt(i)} className="absolute top-1 right-1 bg-black/70 text-red-400 p-1 opacity-0 group-hover:opacity-100"><X size={11} /></button>
                     <span className="absolute bottom-1 left-1 bg-black/60 p-0.5 cursor-grab"><GripVertical size={10}/></span>
                   </div>
@@ -223,53 +204,38 @@ export default function Upload() {
         <div className="lg:col-span-5 space-y-5">
           {isDev && (
             <div className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4" data-testid="upload-as-block">
-              <label className="label flex items-center gap-2 text-[color:var(--accent)]"><UserCog size={12}/>Upload as (dev simulator)</label>
-              <input
-                className="input text-sm"
-                value={uploadAs}
-                onChange={(e) => setUploadAs(e.target.value)}
-                placeholder="@username — leave blank to upload as yourself"
-                data-testid="upload-as-input"
-              />
+              <label className="label flex items-center"><UserCog size={12} className="mr-3 text-[color:var(--accent)]"/>Upload as (dev simulator)</label>
+              <input className="input text-sm" value={draft.uploadAs} onChange={(e) => update({ uploadAs: e.target.value })} placeholder="@username — leave blank to upload as yourself" data-testid="upload-as-input" />
               <p className="text-[10px] mono text-[color:var(--text-muted)] mt-2">User must already exist. Their name will be the credited uploader.</p>
             </div>
           )}
 
           <div>
-            <label className="label">{mode === "batch" ? "Title prefix (optional)" : "Title"}</label>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} required={mode !== "batch"} data-testid="upload-title" />
+            <label className="label">{draft.mode === "batch" ? "Title prefix (optional)" : "Title"}</label>
+            <input className="input" value={draft.title} onChange={(e) => update({ title: e.target.value })} required={draft.mode !== "batch"} data-testid="upload-title" />
           </div>
           <div>
             <label className="label">Description</label>
-            <textarea className="input min-h-[80px]" value={desc} onChange={(e) => setDesc(e.target.value)} data-testid="upload-description" />
+            <textarea className="input min-h-[80px]" value={draft.desc} onChange={(e) => update({ desc: e.target.value })} data-testid="upload-description" />
           </div>
 
-          <FeaturedUserPicker value={featured} onChange={setFeatured} />
+          <FeaturedUserPicker value={draft.featured} onChange={(v) => update({ featured: v })} />
 
           <div className="border-t border-white/10 pt-4 space-y-4">
             <p className="label !text-[color:var(--text-muted)]">Tags · grouped</p>
-            <CategoryTagInput label="Artist" color={TAG_COLORS.artist} value={tagsArtist} onChange={setTagsArtist} placeholder="e.g. studio_name" />
-            <CategoryTagInput label="Copyright" color={TAG_COLORS.copyright} value={tagsCopyright} onChange={setTagsCopyright} placeholder="e.g. franchise_name" />
-            <CategoryTagInput label="General" color={TAG_COLORS.general} value={tagsGeneral} onChange={setTagsGeneral} placeholder="anything else" />
+            <CategoryTagInput label="Artist" color={TAG_COLORS.artist} value={draft.tagsArtist} onChange={(v) => update({ tagsArtist: v })} placeholder="e.g. studio_name" />
+            <CategoryTagInput label="Copyright" color={TAG_COLORS.copyright} value={draft.tagsCopyright} onChange={(v) => update({ tagsCopyright: v })} placeholder="e.g. franchise_name" />
+            <CategoryTagInput label="General" color={TAG_COLORS.general} value={draft.tagsGeneral} onChange={(v) => update({ tagsGeneral: v })} placeholder="anything else" />
           </div>
 
           {err && <p className="text-xs text-red-400 mono" data-testid="upload-error">{err}</p>}
 
-          {phase !== "idle" && (
-            <div className="border border-white/10 p-4 space-y-2" data-testid="upload-progress-panel">
-              <p className="label !mb-1" data-testid="upload-phase">{statusText || "Working"}</p>
-              <div className="h-1 bg-white/10 overflow-hidden">
-                <div className="h-full bg-[color:var(--accent)] transition-all" style={{ width: `${progress}%` }} />
-              </div>
-              <p className="text-[10px] mono text-[color:var(--text-muted)]">{progress}%</p>
-            </div>
-          )}
-
-          <button type="submit" disabled={phase !== "idle"} className="btn primary w-full justify-center" data-testid="upload-submit">
-            {phase === "idle"
-              ? mode === "batch" ? `Submit ${files.length || ""} for review` : mode === "comic" ? `Publish comic (${files.length || 0} pages)` : "Submit for review"
-              : "Processing…"}
+          <button type="submit" className="btn primary w-full justify-center" data-testid="upload-submit">
+            {draft.mode === "batch" ? `Submit ${files.length || ""} for review` : draft.mode === "comic" ? `Publish comic (${files.length || 0} pages)` : "Submit for review"}
           </button>
+          <p className="text-[10px] mono text-[color:var(--text-muted)] text-center">
+            Upload continues in background — you can keep browsing.
+          </p>
         </div>
       </form>
     </div>

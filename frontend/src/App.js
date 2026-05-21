@@ -2,7 +2,9 @@ import "@/App.css";
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { UploadProvider } from "@/contexts/UploadContext";
 import NavBar from "@/components/NavBar";
+import UploadOverlay from "@/components/UploadOverlay";
 import Home from "@/pages/Home";
 import Search from "@/pages/Search";
 import Creators from "@/pages/Creators";
@@ -43,26 +45,29 @@ export default function App() {
   return (
     <div className="App grain min-h-screen">
       <AuthProvider>
-        <BrowserRouter>
-          <NavBar />
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/search" element={<Search />} />
-            <Route path="/creators" element={<Creators />} />
-            <Route path="/auth" element={<Auth />} />
-            <Route path="/upload" element={<Upload />} />
-            <Route path="/m/:id" element={<MediaDetail />} />
-            <Route path="/u/:username" element={<Profile />} />
-            <Route path="/folders" element={<Folders />} />
-            <Route path="/folder/:id" element={<FolderDetail />} />
-            <Route path="/admin" element={<Admin />} />
-            <Route path="/apply" element={<Apply />} />
-            <Route path="/account" element={<Account />} />
-            <Route path="/liked" element={<Liked />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-          <Toaster theme="dark" position="bottom-right" />
-        </BrowserRouter>
+        <UploadProvider>
+          <BrowserRouter>
+            <NavBar />
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/search" element={<Search />} />
+              <Route path="/creators" element={<Creators />} />
+              <Route path="/auth" element={<Auth />} />
+              <Route path="/upload" element={<Upload />} />
+              <Route path="/m/:id" element={<MediaDetail />} />
+              <Route path="/u/:username" element={<Profile />} />
+              <Route path="/folders" element={<Folders />} />
+              <Route path="/folder/:id" element={<FolderDetail />} />
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/apply" element={<Apply />} />
+              <Route path="/account" element={<Account />} />
+              <Route path="/liked" element={<Liked />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+            <UploadOverlay />
+            <Toaster theme="dark" position="bottom-right" />
+          </BrowserRouter>
+        </UploadProvider>
       </AuthProvider>
     </div>
   );
