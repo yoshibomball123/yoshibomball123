@@ -832,12 +832,18 @@ async def delete_story(story_id: str, user: dict = Depends(get_current_user)):
 
 # ---------- User autocomplete ----------
 @api_router.get("/users/search/autocomplete")
-async def autocomplete_users(q: str = "", limit: int = 8):
+async def autocomplete_users(q: str = "", limit: int = 10):
     if not q:
         return []
+    needle = q.strip().lower().lstrip("@")
+    if not needle:
+        return []
     cur = db.users.find(
-        {"$or": [{"username": {"$regex": f"^{q.lower()}"}}, {"display_name": {"$regex": q, "$options": "i"}}]},
-        {"_id": 0, "id": 1, "username": 1, "display_name": 1, "avatar_url": 1}
+        {"$or": [
+            {"username": {"$regex": needle}},
+            {"display_name": {"$regex": needle, "$options": "i"}},
+        ]},
+        {"_id": 0, "id": 1, "username": 1, "display_name": 1, "avatar_url": 1, "role": 1}
     ).limit(limit)
     return await cur.to_list(limit)
 

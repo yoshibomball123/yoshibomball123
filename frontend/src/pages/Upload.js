@@ -196,6 +196,7 @@ export default function Upload() {
           </div>
           <div>
             <label className="label">Description</label>
+            <p className="text-[10px] mono text-[color:var(--text-muted)] mb-2">Caption / short paragraph about the work.</p>
             <textarea className="input min-h-[80px]" value={draft.desc} onChange={(e) => update({ desc: e.target.value })} data-testid="upload-description" />
           </div>
 

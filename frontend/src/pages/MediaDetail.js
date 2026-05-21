@@ -6,7 +6,7 @@ import VideoPlayer from "@/components/VideoPlayer";
 import ComicReader from "@/components/ComicReader";
 import FilterPanel, { DEFAULT_FILTERS, buildFilterString } from "@/components/FilterPanel";
 import { CategoryTagInput, FeaturedUserPicker, TAG_COLORS } from "@/components/TagCategoryInput";
-import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X, UserCog } from "lucide-react";
+import { Heart, Star, Download, FolderPlus, Trash2, Edit3, Save, X } from "lucide-react";
 
 const TAG_CATS = [
   { key: "tags_artist", label: "Artist", color: TAG_COLORS.artist },
@@ -198,24 +198,31 @@ export default function MediaDetail() {
 
           {/* Edit mode tag inputs */}
           {editing && (
-            <div className="mt-6 space-y-4 border-t border-white/10 pt-4" data-testid="media-edit-categories">
-              <div className="border border-[color:var(--accent)]/40 bg-[color:var(--accent)]/5 p-4">
-                <label className="label flex items-center gap-2 text-[color:var(--accent)]"><UserCog size={12}/>Credited uploader (dev)</label>
-                <input
-                  className="input text-sm"
-                  value={edit.owner_username || ""}
-                  onChange={(e) => setEdit({ ...edit, owner_username: e.target.value })}
-                  data-testid="media-edit-owner"
-                />
+            <div className="mt-6 space-y-5 border-t border-white/10 pt-6" data-testid="media-edit-categories">
+              <p className="label !text-[color:var(--accent)]">Edit · same layout as upload</p>
+              <div>
+                <label className="label">Description</label>
+                <p className="text-[10px] mono text-[color:var(--text-muted)] mb-2">Short paragraph about the work.</p>
+                <textarea className="input min-h-[80px]" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} data-testid="media-edit-description" />
               </div>
+
               <FeaturedUserPicker value={edit.featured_usernames} onChange={(v) => setEdit({ ...edit, featured_usernames: v })} />
-              {TAG_CATS.map((c) => (
-                <CategoryTagInput
-                  key={c.key} label={c.label} color={c.color}
-                  value={edit[c.key]}
-                  onChange={(v) => setEdit({ ...edit, [c.key]: v })}
-                />
-              ))}
+              {user?.role === "dev" && (
+                <p className="text-[10px] mono text-[color:var(--accent)] -mt-3">
+                  First existing @account in this list becomes the credited uploader on save.
+                </p>
+              )}
+
+              <div className="border-t border-white/10 pt-4 space-y-4">
+                <p className="label !text-[color:var(--text-muted)]">Tags · grouped</p>
+                {TAG_CATS.map((c) => (
+                  <CategoryTagInput
+                    key={c.key} label={c.label} color={c.color}
+                    value={edit[c.key]}
+                    onChange={(v) => setEdit({ ...edit, [c.key]: v })}
+                  />
+                ))}
+              </div>
             </div>
           )}
 
